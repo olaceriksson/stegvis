@@ -1,5 +1,5 @@
 /* Stegvis – offlinestöd. Byt CACHE-namnet när filerna ändras. */
-const CACHE = 'stegvis-v5';
+const CACHE = 'stegvis-v6';
 const FILES = ['./', 'index.html', 'app.js', 'plan.js', 'timer.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {

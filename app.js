@@ -13,7 +13,7 @@
     days: [1, 3, 6], weekdayMin: 45, longMin: 60, strengthPerWeek: 2, equipment: 'none', crossTrain: false
   };
 
-  let state = { profile: { ...DEFAULT_PROFILE }, step: 0, plan: null, log: {}, view: 'week', week: null, open: null, strPhase: null };
+  let state = { profile: { ...DEFAULT_PROFILE }, step: 0, plan: null, log: {}, view: 'today', week: null, open: null, strPhase: null };
 
   const load = () => { try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.profile) return s; } catch (e) { } return null; };
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ profile: state.profile, plan: state.plan, log: state.log, step: state.step })); } catch (e) { } };
@@ -223,9 +223,9 @@
 
   const TYPE_LABEL = { easy: 'Lugnt', long: 'Långpass', quality: 'Kvalitet', walkrun: 'Gång–löp', strength: 'Styrka', cross: 'Valfritt', race: 'Lopp' };
 
-  function sessionHtml(s) {
+  function sessionHtml(s, forceOpen) {
     const l = state.log[s.id];
-    const open = state.open === s.id;
+    const open = forceOpen || state.open === s.id;
     const mark = l ? (l.done ? `<span class="chk done">✓ Klar${l.seconds >= 60 ? ' · ' + Math.round(l.seconds / 60) + ' min' : ''}</span>` : `<span class="chk skip">Hoppade över</span>`) : '';
     const meta = [TYPE_LABEL[s.type], s.minutes ? `${s.minutes} min` : ''].filter(Boolean).join(' · ');
     return `<div class="sess">
@@ -244,6 +244,99 @@
           ${l ? `<button class="btn sec small" data-unlog="${s.id}">Ångra</button>` : ''}
         </div></div>` : ''}
     </div>`;
+  }
+
+  /* ---------- Idag ---------- */
+  const MAIN_ORDER = { race: 0, quality: 1, long: 2, walkrun: 3, easy: 4, strength: 5, cross: 6 };
+  const WEEKDAY = d => d.toLocaleDateString('sv-SE', { weekday: 'long', day: 'numeric', month: 'long' });
+
+  function sessionsOn(date) {
+    const pl = state.plan;
+    const days = Math.round((date - S.parseDate(pl.start)) / 864e5);
+    const wi = Math.floor(days / 7), k = ((days % 7) + 7) % 7;
+    const w = days >= 0 ? pl.weeks[wi] : null;
+    return { w, k, list: w ? w.sessions.filter(s => s.day === k).sort((a, b) => MAIN_ORDER[a.type] - MAIN_ORDER[b.type]) : [] };
+  }
+
+  function nextAfter(date) {
+    for (let n = 1; n <= 28; n++) {
+      const d = S.addDays(date, n);
+      const r = sessionsOn(d);
+      const main = r.list.filter(s => !s.optional);
+      if (main.length) return { date: d, s: main[0], n };
+      if (!r.w && d > S.parseDate(state.plan.start)) return null;
+    }
+    return null;
+  }
+
+  function todayInfo() {
+    const pl = state.plan;
+    const today = S.parseDate(S.dateKey(new Date()));
+    const start = S.parseDate(pl.start);
+    const end = S.addDays(start, pl.weeks.length * 7 - 1);
+    if (today < start) return { mode: 'before', today, start, next: nextAfter(S.addDays(start, -1)) };
+    if (today > end) return { mode: 'after', today, end };
+    const r = sessionsOn(today);
+    return { mode: r.list.length ? 'train' : 'rest', today, ...r, next: nextAfter(today), yesterday: sessionsOn(S.addDays(today, -1)) };
+  }
+
+  const whenText = n => n === 1 ? 'i morgon' : n === 2 ? 'i övermorgon' : `om ${n} dagar`;
+
+  function heroToday() {
+    const pl = state.plan;
+    const t = todayInfo();
+    const head = `<p class="lead" style="margin:0 0 6px">Idag · ${esc(WEEKDAY(t.today))}</p>`;
+    if (t.mode === 'before') {
+      return `${head}<h1>Planen börjar ${esc(WEEKDAY(t.start))}</h1>
+        <p class="lead">Fram till dess: håll igång lugnt som vanligt, eller vila. Första passet är ${t.next ? `<b>${esc(t.next.s.title)}</b>` : 'snart här'}.</p>
+        <div class="tnext"><button class="tbig" data-week="0">Se första veckan</button></div>`;
+    }
+    if (t.mode === 'after') {
+      return `${head}<h1>Planen är klar – snyggt!</h1><p class="lead">Ta en lugn vecka. Gör sedan en ny plan under Profil, med ett nytt mål eller samma igen.</p>`;
+    }
+    const wk = `Vecka ${t.w.index + 1} av ${pl.weeks.length} · ${S.PHASES[t.w.phase].name}${t.w.kind === 'deload' ? ' · lättare vecka' : ''}`;
+    if (t.mode === 'rest') {
+      return `${head}<h1>Vilodag</h1>
+        <p class="lead">Det är under vilan kroppen blir starkare. Vill du röra på dig: en promenad, lätt cykling eller tio minuter rörlighet för vader, höftböjare och säte.</p>
+        <div class="figs two"><div><b>${esc(wk.split(' · ')[0])}</b><span>${esc(wk.split(' · ').slice(1).join(' · '))}</span></div>
+        ${t.next ? `<div><b>${esc(t.next.s.title)}</b><span>nästa pass, ${whenText(t.next.n)}</span></div>` : ''}</div>`;
+    }
+    const main = t.list[0];
+    const l = state.log[main.id];
+    const extra = t.list.slice(1);
+    return `${head}<h1>${esc(main.title)}</h1>
+      <p class="lead">${esc(main.intensity)}</p>
+      <div class="figs two">
+        <div><b>${main.minutes ? main.minutes + ' min' : 'Lopp'}</b><span>${esc(TYPE_LABEL[main.type])}</span></div>
+        <div><b>${esc(wk.split(' · ')[0])}</b><span>${esc(wk.split(' · ').slice(1).join(' · '))}</span></div>
+        ${extra.length ? `<div><b>+ ${esc(extra.map(s => s.title).join(', '))}</b><span>också idag</span></div>` : ''}
+      </div>
+      <div class="tnext">${l ? `<p class="tdone">${l.done ? '✓ Klart och loggat' : 'Markerat som överhoppat'}</p>` : main.type === 'race' ? '' : `<button class="tbig" data-timer="${main.id}">Starta passet</button>`}
+        ${extra.filter(s => !state.log[s.id]).map(s => `<button class="ghost" data-timer="${s.id}">Starta ${esc(s.title)}</button>`).join('')}</div>`;
+  }
+
+  function viewToday() {
+    const pl = state.plan;
+    const t = todayInfo();
+    const parts = [];
+    const stop = pl.warnings.filter(x => x.level === 'stop').map(x => `<div class="alert stop">${esc(x.text)}</div>`).join('');
+    if (t.w) {
+      const a = S.assess(pl, state.log, t.w.index);
+      if (a) parts.push(`<div class="alert ${a.level}"><b>${esc(a.title)}</b>${esc(a.text)}${a.action === 'hold' && t.w.index < pl.weeks.length - 1 && !pl.holds.includes(t.w.index + 1) ? `<div style="margin-top:10px"><button class="btn small" id="hold" data-holdweek="${t.w.index}">Lägg in en vecka på samma nivå</button></div>` : ''}</div>`);
+    }
+    if (t.mode === 'train') {
+      parts.push(`<h2>Dagens pass</h2><div class="tlist">${t.list.map(s => sessionHtml(s, true)).join('')}</div>`);
+      if (t.list.some(s => ['quality', 'race', 'long'].includes(s.type))) parts.push(`<h3 style="margin-top:20px">Uppvärmning före fartpass</h3><ol class="focus">${pl.warmup.map(x => `<li>${esc(x)}</li>`).join('')}</ol>`);
+    }
+    const y = t.yesterday && t.yesterday.list.filter(s => !state.log[s.id] && !s.optional && s.type !== 'race');
+    if (y && y.length) parts.push(`<h2 style="margin-top:28px">Igår – inte loggat</h2><p class="focus">Logga gårdagens pass så kan appen säga till om du behöver hålla igen. Har du missat det: ta inte igen det, kör vidare enligt planen.</p><div class="tlist">${y.map(s => sessionHtml(s)).join('')}</div>`);
+    if (t.next) {
+      const rest = [];
+      const from = t.mode === 'before' ? S.addDays(t.start, -1) : t.today;
+      for (let n = 1; n <= (t.mode === 'before' ? 7 : 6); n++) { const d = S.addDays(from, n); const r = sessionsOn(d); if (!r.w) break; if (r.list.length) rest.push({ d, list: r.list }); }
+      if (rest.length) parts.push(`<h2 style="margin-top:${parts.length ? 28 : 0}px">${t.mode === 'before' ? 'Första veckan' : 'Kommande dagar'}</h2><div class="upnext">${rest.map(r => `<button class="up" data-goto-week="${sessionsOn(r.d).w.index}" data-day="${sessionsOn(r.d).k}"><b>${esc(r.d.toLocaleDateString('sv-SE', { weekday: 'short', day: 'numeric' }))}</b>${r.list.map(s => `<span><i class="dot t-${s.type}"></i>${esc(s.title)}</span>`).join('')}</button>`).join('')}</div>`);
+    }
+    return `<section class="band"><div class="wrap">${stop}${parts.join('')}</div></section>`;
   }
 
   function todayBox(w, todayKey, start) {
@@ -354,13 +447,13 @@
 
   function renderApp() {
     const pl = state.plan;
-    $('hero').innerHTML = state.view === 'week' ? heroWeek() : heroPlan();
+    $('hero').innerHTML = state.view === 'week' ? heroWeek() : state.view === 'today' ? heroToday() : heroPlan();
     $('hero').hidden = false;
     $('lanes').hidden = true;
     $('newPlan').hidden = false;
     $('newPlan').textContent = 'Ändra svaren';
-    const tabs = [['week', 'Vecka'], ['overview', 'Översikt'], ['strength', 'Styrka'], ['profile', 'Profil']];
-    const body = { week: viewWeek, overview: viewOverview, strength: viewStrength, profile: viewProfile }[state.view]();
+    const tabs = [['today', 'Idag'], ['week', 'Vecka'], ['overview', 'Översikt'], ['strength', 'Styrka'], ['profile', 'Profil']];
+    const body = { today: viewToday, week: viewWeek, overview: viewOverview, strength: viewStrength, profile: viewProfile }[state.view]();
     $('main').innerHTML = `<nav class="tabs band" style="padding-block:0" aria-label="Vyer"><div class="wrap scroll" style="display:flex;gap:4px">${tabs.map(([k, t]) => `<button data-view="${k}" class="${state.view === k ? 'on' : ''}">${t}</button>`).join('')}</div></nav>${body}`;
   }
 
@@ -440,6 +533,7 @@
     if (t.id === 'nextW') { state.week++; state.open = null; render(); return; }
     if (t.id === 'nowW') { state.week = currentWeekIndex(state.plan); render(); return; }
     if (d.day !== undefined) {
+      if (d.gotoWeek !== undefined) { state.week = +d.gotoWeek; state.view = 'week'; }
       const k = +d.day;
       const first = state.plan.weeks[state.week].sessions.find(s => s.day === k);
       state.open = first ? first.id : null;
@@ -458,7 +552,8 @@
     if (d.gotoStr) { state.view = 'strength'; state.strPhase = d.gotoStr; render(); return; }
     if (d.strph) { state.strPhase = d.strph; render(); return; }
     if (t.id === 'hold') {
-      const holds = [...(state.plan.holds || []), state.week + 1];
+      const base = d.holdweek !== undefined ? +d.holdweek : state.week;
+      const holds = [...(state.plan.holds || []), base + 1];
       state.plan = S.buildPlan(state.profile, { holds, start: S.parseDate(state.plan.start), today: S.parseDate(state.plan.created) });
       save(); render(); return;
     }
@@ -467,7 +562,7 @@
       return;
     }
     if (t.id === 'reset') { $('resetAsk').hidden = false; return; }
-    if (t.id === 'resetYes') { try { localStorage.removeItem(KEY); } catch (e) { } state = { profile: { ...DEFAULT_PROFILE }, step: 0, plan: null, log: {}, view: 'week', week: null, open: null }; render(); return; }
+    if (t.id === 'resetYes') { try { localStorage.removeItem(KEY); } catch (e) { } state = { profile: { ...DEFAULT_PROFILE }, step: 0, plan: null, log: {}, view: 'today', week: null, open: null }; render(); return; }
   });
 
   /* ---------- start ---------- */
