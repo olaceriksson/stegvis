@@ -189,6 +189,15 @@ input:focus,select:focus{border-color:var(--lane)}
 .sess .t{font-weight:600}
 .sess .m{color:var(--mute);font-size:14px}
 .sess .chk{font-size:14px;font-weight:600;white-space:nowrap}
+.sess>button{grid-template-columns:10px minmax(0,1fr) auto auto}
+.sess .chev{font-size:22px;color:var(--mute);line-height:1}
+.sess>button:hover{background:rgba(255,255,255,.03)}
+.shead{display:grid;grid-template-columns:10px minmax(0,1fr) auto;gap:12px;align-items:center;padding:14px 14px 4px}
+.backlink{background:none;border:0;color:var(--mute);font:600 15px/1 inherit;font-family:inherit;padding:4px 0 14px;cursor:pointer}
+.backlink:hover{color:var(--ink)}
+.spage .sess{margin-bottom:0}.spage .body{padding:16px 18px}
+.sstat{display:inline-block;margin:10px 0 0;padding:5px 12px;border-radius:999px;font-weight:600;font-size:15px;background:rgba(255,255,255,.18)}
+.sstat.done{background:#2fae62;color:#fff}
 .chk.done{color:var(--ok)}.chk.skip{color:var(--mute)}
 .body{padding:0 16px 14px 36px}
 .body ol{margin:6px 0 10px;padding-left:20px}

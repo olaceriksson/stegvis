@@ -225,16 +225,17 @@
 
   function sessionHtml(s, forceOpen) {
     const l = state.log[s.id];
-    const open = forceOpen || state.open === s.id;
+    const open = !!forceOpen;
     const mark = l ? (l.done ? `<span class="chk done">✓ Klar${l.seconds >= 60 ? ' · ' + Math.round(l.seconds / 60) + ' min' : ''}</span>` : `<span class="chk skip">Hoppade över</span>`) : '';
     const meta = [TYPE_LABEL[s.type], s.minutes ? `${s.minutes} min` : ''].filter(Boolean).join(' · ');
     return `<div class="sess">
-      <button data-open="${s.id}" aria-expanded="${open}"><i class="dot t-${s.type}"></i><span><span class="t">${esc(s.title)}</span><br><span class="m">${esc(meta)}</span></span>${mark}</button>
+      ${forceOpen && state.view === 'session' ? '' : forceOpen ? `<div class="shead"><i class="dot t-${s.type}"></i><span><span class="t">${esc(s.title)}</span><br><span class="m">${esc(meta)}</span></span>${mark}</div>`
+        : `<button data-sess="${s.id}" aria-label="Öppna ${esc(s.title)}"><i class="dot t-${s.type}"></i><span><span class="t">${esc(s.title)}</span><br><span class="m">${esc(meta)}</span></span>${mark}<span class="chev" aria-hidden="true">›</span></button>`}
       ${open ? `<div class="body">
         <p class="int">${esc(s.intensity)}</p>
         <ol>${s.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol>
         ${window.StegvisTimer && s.type !== 'race' ? `<button class="btn small" data-timer="${s.id}" style="margin:0 8px 8px 0">Starta passet med timer</button>` : ''}
-        ${s.type === 'strength' ? `<button class="btn sec small" data-goto-str="${esc(s.phase)}">Visa övningarna</button>` : ''}
+        ${s.type === 'strength' && state.view !== 'session' ? `<button class="btn sec small" data-sess="${s.id}">Visa övningarna</button>` : ''}
         ${s.type === 'quality' || s.type === 'race' ? `<details><summary>Uppvärmning</summary><ol>${state.plan.warmup.map(x => `<li>${esc(x)}</li>`).join('')}</ol></details>` : ''}
         <div class="logrow">
           <label>Ansträngning <select id="rpe-${s.id}">${['', 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(v => `<option value="${v}" ${l && String(l.rpe) === String(v) ? 'selected' : ''}>${v === '' ? '–' : v + '/10'}</option>`).join('')}</select></label>
@@ -373,7 +374,7 @@
     const days = S.DAYS.map((d, k) => {
       const ss = w.sessions.filter(s => s.day === k);
       const dt = S.addDays(start, k);
-      return `<div class="day ${S.dateKey(dt) === todayKey ? 'today' : ''}" id="day-${k}"><div>${d}<small>${fmtDate(dt)}</small></div><div>${ss.length ? ss.map(sessionHtml).join('') : '<div class="rest">Vila – gärna en promenad eller 10 min rörlighet</div>'}</div></div>`;
+      return `<div class="day ${S.dateKey(dt) === todayKey ? 'today' : ''}" id="day-${k}"><div>${d}<small>${fmtDate(dt)}</small></div><div>${ss.length ? ss.map(s => sessionHtml(s)).join('') : '<div class="rest">Vila – gärna en promenad eller 10 min rörlighet</div>'}</div></div>`;
     }).join('');
     const warn = i <= Math.max(now, 0) ? pl.warnings.filter(x => x.level === 'stop').map(x => `<div class="alert stop">${esc(x.text)}</div>`).join('') : '';
     return `<section class="band"><div class="wrap">
@@ -403,6 +404,59 @@
     </div></section>`;
   }
 
+  const canAnim = id => window.StegvisAnim && StegvisAnim.has(id);
+  const exList = arr => arr.map(e => `<div class="ex"><b>${esc(e.name)}${e.rehab ? '<span class="rehab">för ditt skadeområde</span>' : ''}</b><span class="d">${esc(e.dose)}</span><p>${esc(e.how)}</p><span class="v">${esc(e.variant)}</span>${canAnim(e.id) ? `<button class="exbtn" data-anim="${esc(e.id)}" aria-expanded="false">▶ Visa rörelsen</button><div class="exanim" hidden></div>` : ''}</div>`).join('');
+
+  // hitta ett pass och dess vecka/dag
+  function findSession(id) {
+    for (const w of state.plan.weeks) { const s = w.sessions.find(x => x.id === id); if (s) return { s, w, date: S.addDays(S.parseDate(w.date), s.day) }; }
+    return null;
+  }
+
+  function heroSession() {
+    const f = findSession(state.sess);
+    if (!f) return '';
+    const { s, w, date } = f;
+    const l = state.log[s.id];
+    return `<p class="lead" style="margin:0 0 6px">${esc(WEEKDAY(date))} · vecka ${w.index + 1}</p>
+      <h1>${esc(s.title)}</h1>
+      <p class="lead">${esc([TYPE_LABEL[s.type], s.minutes ? s.minutes + ' min' : '', S.PHASES[w.phase].name].filter(Boolean).join(' · '))}${s.optional ? ' · valfritt' : ''}</p>
+      ${l ? `<p class="sstat ${l.done ? 'done' : 'skip'}">${l.done ? '✓ Genomfört' : 'Hoppade över'}</p>` : ''}`;
+  }
+
+  function viewSession() {
+    const f = findSession(state.sess);
+    if (!f) return '';
+    const { s, w } = f;
+    const pr = s.type === 'strength' && state.plan.strength[s.phase];
+    const prog = pr && (pr[s.program] || pr.A);
+    const back = state.back === 'today' ? 'Idag' : `Vecka ${w.index + 1}`;
+    return `<section class="band"><div class="wrap">
+      <button class="backlink" data-back="1">‹ ${esc(back)}</button>
+      <div class="spage">${sessionHtml(s, true)}</div>
+      ${prog ? `<h2 style="margin-top:28px">Övningarna – program ${esc(s.program || 'A')}</h2><p class="focus">${esc(pr.dose.sets)} × ${esc(pr.dose.reps)}. ${esc(pr.dose.tempo)}</p>${exList(prog)}` : ''}
+    </div></section>`;
+  }
+
+  function openSession(id) {
+    const f = findSession(id);
+    if (!f) return;
+    if (state.view !== 'session') state.back = state.view;
+    state.week = f.w.index;
+    state.sess = id;
+    state.view = 'session';
+    try { history.pushState({ sess: id }, ''); state.backable = true; } catch (e) { }
+    render();
+    window.scrollTo({ top: 0 });
+  }
+
+  function closeSession() {
+    state.view = state.back === 'today' ? 'today' : 'week';
+    state.sess = null;
+    render();
+    window.scrollTo({ top: 0 });
+  }
+
   function viewStrength() {
     const pl = state.plan;
     const keys = pl.phases.map(p => p.key).filter((k, i, a) => a.indexOf(k) === i);
@@ -410,8 +464,7 @@
     const cur = pl.weeks[Math.min(Math.max(now, 0), pl.weeks.length - 1)].phase;
     const ph = state.strPhase && pl.strength[state.strPhase] ? state.strPhase : cur;
     const pr = pl.strength[ph];
-    const canAnim = id => window.StegvisAnim && StegvisAnim.has(id);
-    const list = arr => arr.map(e => `<div class="ex"><b>${esc(e.name)}${e.rehab ? '<span class="rehab">för ditt skadeområde</span>' : ''}</b><span class="d">${esc(e.dose)}</span><p>${esc(e.how)}</p><span class="v">${esc(e.variant)}</span>${canAnim(e.id) ? `<button class="exbtn" data-anim="${esc(e.id)}" aria-expanded="false">▶ Visa rörelsen</button><div class="exanim" hidden></div>` : ''}</div>`).join('');
+    const list = exList;
     return `<section class="band"><div class="wrap">
       <h2>Styrka för löpare</h2>
       <p class="focus">Två pass som turas om, A och B, ca 30 minuter. Programmet ändras med faserna: först teknik och uthållighet, sedan tyngre, och till sist explosivt och mindre.</p>
@@ -449,14 +502,16 @@
 
   function renderApp() {
     const pl = state.plan;
-    $('hero').innerHTML = state.view === 'week' ? heroWeek() : state.view === 'today' ? heroToday() : heroPlan();
+    if (state.view === 'session' && !findSession(state.sess)) state.view = 'week';
+    $('hero').innerHTML = state.view === 'week' ? heroWeek() : state.view === 'today' ? heroToday() : state.view === 'session' ? heroSession() : heroPlan();
     $('hero').hidden = false;
     $('lanes').hidden = true;
     $('newPlan').hidden = false;
     $('newPlan').textContent = 'Ändra svaren';
     const tabs = [['today', 'Idag'], ['week', 'Vecka'], ['overview', 'Översikt'], ['strength', 'Styrka'], ['profile', 'Profil']];
-    const body = { today: viewToday, week: viewWeek, overview: viewOverview, strength: viewStrength, profile: viewProfile }[state.view]();
-    $('main').innerHTML = `<nav class="tabs band" style="padding-block:0" aria-label="Vyer"><div class="wrap scroll" style="display:flex;gap:4px">${tabs.map(([k, t]) => `<button data-view="${k}" class="${state.view === k ? 'on' : ''}">${t}</button>`).join('')}</div></nav>${body}`;
+    const body = { today: viewToday, week: viewWeek, overview: viewOverview, strength: viewStrength, profile: viewProfile, session: viewSession }[state.view]();
+    const onTab = state.view === 'session' ? (state.back === 'today' ? 'today' : 'week') : state.view;
+    $('main').innerHTML = `<nav class="tabs band" style="padding-block:0" aria-label="Vyer"><div class="wrap scroll" style="display:flex;gap:4px">${tabs.map(([k, t]) => `<button data-view="${k}" class="${onTab === k ? 'on' : ''}">${t}</button>`).join('')}</div></nav>${body}`;
   }
 
   const HERO_START = $('hero').innerHTML;
@@ -537,14 +592,15 @@
     if (d.day !== undefined) {
       if (d.gotoWeek !== undefined) { state.week = +d.gotoWeek; state.view = 'week'; }
       const k = +d.day;
-      const first = state.plan.weeks[state.week].sessions.find(s => s.day === k);
-      state.open = first ? first.id : null;
+      const onDay = state.plan.weeks[state.week].sessions.filter(s => s.day === k);
+      if (onDay.length === 1) { state.view = 'week'; openSession(onDay[0].id); return; }
       render();
       const el = $('day-' + k);
       if (el) el.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
       return;
     }
-    if (d.open) { state.open = state.open === d.open ? null : d.open; render(); return; }
+    if (d.sess) { openSession(d.sess); return; }
+    if (d.back) { if (history.state && history.state.sess === state.sess && state.backable) history.back(); else closeSession(); return; }
     if (d.log) {
       state.log[d.log] = { done: d.done === '1', rpe: $('rpe-' + d.log).value, pain: $('pain-' + d.log).value, at: new Date().toISOString() };
       state.open = null; save(); render(); return;
@@ -618,6 +674,16 @@
     if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.6 || dt > 800) return;
     stepWeek(dx < 0 ? 1 : -1);
   }, { passive: true });
+  // en omladdning börjar alltid utan gammalt passläge i historiken
+  try { if (history.state && history.state.sess) history.replaceState(null, ''); } catch (e) { }
+
+  window.addEventListener('popstate', e => {
+    if (!state.plan) return;
+    const id = e.state && e.state.sess;
+    if (id && findSession(id)) { if (state.view !== 'session') state.back = state.view; state.sess = id; state.view = 'session'; render(); window.scrollTo({ top: 0 }); }
+    else if (state.view === 'session') closeSession();
+  });
+
   document.addEventListener('keydown', e => {
     if (state.view !== 'week' || state.mode === 'wizard' || !state.plan || document.getElementById('timer')) return;
     if (e.altKey || e.ctrlKey || e.metaKey || (e.target.closest && e.target.closest('input, select, textarea'))) return;
