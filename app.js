@@ -36,7 +36,7 @@
     if (i === 0) return `
       <fieldset><legend>Hur gammal är du?</legend>
         <div class="grid2"><label class="f">Ålder<input type="number" id="age" name="age" inputmode="numeric" min="12" max="95" value="${esc(p.age)}" placeholder="t.ex. 38"></label></div>
-        <p class="hint">Från ca 50 års ålder tar senor och muskler längre tid att återhämta sig, så planen får fler lätta veckor.</p></fieldset>
+        <p class="hint">Åldern påverkar hur fort planen ökar. Från 40 år går den lite långsammare, från 50 kommer lättare veckor oftare och från 60 blir det färre löppass och mer fokus på styrka och balans. Under 18 år har planen ett tak för mängden, eftersom skelettet fortfarande växer.</p></fieldset>
       <fieldset><legend>Hur sover du?</legend>
         ${radio('sleep', p.sleep, [['good', 'Bra', '7+ timmar de flesta nätter'], ['ok', 'Okej', 'Ibland för lite'], ['poor', 'Dåligt', 'Ofta under 6 timmar eller orolig sömn']])}</fieldset>
       <fieldset><legend>Gäller något av detta dig?</legend>
@@ -425,7 +425,7 @@
     const saved = load();
     if (saved) Object.assign(state, saved);
     if (hot && hot.profile) Object.assign(state, hot);
-    if (state.plan && (state.plan.version || 1) < 2) {
+    if (state.plan && (state.plan.version || 1) < 3) {
       // äldre planer saknar intervalldata för timern – räkna om med samma start
       const old = state.plan;
       state.plan = S.buildPlan(state.profile, { holds: old.holds || [], start: S.parseDate(old.start), today: S.parseDate(old.created) });

@@ -95,6 +95,26 @@
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   }
 
+  /* ---------- åldersgrupper ----------
+     Ålder påverkar gradvis: återhämtning, senornas tålighet och (för unga) skelett som växer. */
+  const AGE_BANDS = [
+    { key: 'youth', max: 17, label: 'under 18', rate: 0.02, deloadEvery: 3, maxRunDays: 4, maxQ: 1, peakCap: 200, longCap: 90,
+      title: 'Anpassad för en ung löpare', text: 'Skelettet växer fortfarande och tillväxtzonerna vid häl och knä är känsliga. Planen har ett tak för mängd och långpass, lättare vecka var 3:e vecka och högst ett hårt pass i veckan. Variera gärna med andra idrotter.' },
+    { key: 'adult', max: 39, label: '18–39', rate: 0, deloadEvery: 4 },
+    { key: 'forty', max: 49, label: '40–49', rate: 0.01, deloadEvery: 4,
+      title: 'Lite lugnare ökning från 40', text: 'Senor blir stelare och återhämtningen tar något längre tid. Planen ökar därför lite långsammare, och tåhävningar för vad och hälsena är extra viktiga.' },
+    { key: 'fifty', max: 59, label: '50–59', rate: 0.02, deloadEvery: 3,
+      title: 'Mer återhämtning från 50', text: 'Lättare vecka var 3:e vecka i stället för var 4:e, och långsammare ökning. Tung styrketräning motverkar att muskelmassan minskar.' },
+    { key: 'sixty', max: 200, label: '60+', rate: 0.03, deloadEvery: 3, maxRunDays: 4, maxQ: 1,
+      title: 'Anpassad för 60+', text: 'Högst fyra löppass och ett hårt pass i veckan, så att det blir vilodagar emellan. Lättare vecka var 3:e vecka. Styrka och balans är nästan lika viktigt som löpningen.' }
+  ];
+
+  function ageBand(age) {
+    const a = +age;
+    if (!a) return { ...AGE_BANDS[1], unknown: true };
+    return AGE_BANDS.find(b => a <= b.max);
+  }
+
   /* ---------- bedömning av löparen ---------- */
   function level(p) {
     if (p.experience === 'none' || !p.canRun30) return 'starter';
@@ -222,7 +242,15 @@
     rathleff: { name: 'Tåhävning med handduk under tårna', how: 'Rulla en handduk under tårna så de böjs uppåt. Långsamma tåhävningar 3 s upp, 2 s stopp, 3 s ner.', eq: { none: 'Ett ben, kroppsvikt', home: 'Med ryggsäck med vikt', gym: 'Med hantel' } },
     shortfoot: { name: 'Kort fot och tågymnastik', how: 'Dra ihop fotvalvet utan att krulla tårna. Lyft stortån ensam, sedan de fyra andra.', eq: { none: 'Barfota', home: 'Barfota', gym: 'Barfota' } },
     nordic: { name: 'Nordic hamstring', how: 'Knäställ, fötterna fasthållna. Fäll framåt så långsamt du kan, ta emot med händerna.', eq: { none: 'Fötterna under soffa', home: 'Fötterna under soffa', gym: 'I maskin eller med partner' } },
+    balance: { name: 'Enbensstående med rörelse', how: 'Stå på ett ben, lätt böjt knä. För andra foten framåt, åt sidan och bakåt och nudda golvet. Håll i något om det behövs.', eq: { none: 'Kroppsvikt', home: 'Kroppsvikt, sedan på en kudde', gym: 'På balansplatta' } },
     monster: { name: 'Monster walk', how: 'Gummiband runt anklarna, lätt böjda knän, gå i sidled och diagonalt.', eq: { none: 'Utan band, i lätt knäböj', home: 'Med gummiband', gym: 'Med gummiband' } }
+  };
+
+  const AGE_NOTES = {
+    youth: ['Ung löpare', 'Teknik före vikt. Kroppsvikt och lätta vikter räcker långt – öka bara när rörelsen sitter perfekt.'],
+    forty: ['40+', 'Prioritera tåhävningar (raka och böjda knän). Vad och hälsena är det som oftast strular från 40.'],
+    fifty: ['50+', 'Våga ta i: tunga set med få repetitioner bromsar att muskelmassa och benmassa minskar. Balansövningen minskar risken för fall.'],
+    sixty: ['60+', 'Styrka och balans är din bästa skadeförsäkring. Inga hopp i programmet – tunga, kontrollerade rörelser ger samma effekt med mindre risk.']
   };
 
   const AREA_EX = {
@@ -237,13 +265,16 @@
   };
 
   function strengthProgram(p, phaseKey) {
+    const band = ageBand(p.age);
     const eq = p.equipment || 'none';
     const areas = [...new Set([...(p.painAreas || []), ...(p.pastInjuries || [])])];
     const painNow = p.painNow && p.painNow !== 'none';
-    const allowPlyo = (phaseKey === 'bygg' || phaseKey === 'spec') && !painNow;
+    const allowPlyo = (phaseKey === 'bygg' || phaseKey === 'spec') && !painNow && band.key !== 'sixty';
     const A = ['squat', 'rdl', 'calf', 'sideplank'];
     const B = [eq === 'none' ? 'lunge' : 'split', 'bridge', 'soleus', 'deadbug'];
     if (eq !== 'none') B.splice(1, 0, 'stepup');
+    if (band.key === 'sixty' || band.key === 'fifty') B.push('balance');
+    if (band.key === 'sixty') A.push('stepup');
     if (allowPlyo) { A.unshift('pogo'); B.unshift('skips'); }
 
     const extra = [];
@@ -261,7 +292,7 @@
     const mk = id => {
       const e = EX[id];
       const special = {
-        pogo: '2–3 × 20 s', skips: '2–3 × 20 m', sideplank: '2–3 × 30 s/sida', isocalf: '4–5 × 30–45 s',
+        balance: '2–3 × 30 s/ben', pogo: '2–3 × 20 s', skips: '2–3 × 20 m', sideplank: '2–3 × 30 s/sida', isocalf: '4–5 × 30–45 s',
         wallsit: '4–5 × 30–45 s', nordic: '2 × 3–6 rep', shortfoot: '2 × 10 rep', birddog: '2 × 8/sida', deadbug: '2–3 × 8/sida', monster: '2 × 10 m/riktning'
       };
       return { id, name: e.name, how: e.how, variant: e.eq[eq], dose: special[id] || `${dose.sets} × ${dose.reps}`, plyo: !!e.plyo, rehab: extra.includes(id) };
@@ -270,7 +301,10 @@
       dose,
       A: A.map(mk),
       B: B.map(mk),
-      notes: areas.filter(a => AREA_EX[a]).map(a => ({ area: AREAS[a], note: AREA_EX[a].note }))
+      notes: [
+        ...(AGE_NOTES[band.key] && !band.unknown ? [{ area: AGE_NOTES[band.key][0], note: AGE_NOTES[band.key][1] }] : []),
+        ...areas.filter(a => AREA_EX[a]).map(a => ({ area: AREAS[a], note: AREA_EX[a].note }))
+      ]
     };
   }
 
@@ -427,12 +461,13 @@
     const goal = GOALS[goalKey];
     const pc = paces(p, lvl);
     const gp = goalPace(p);
-    const age = +p.age || 35;
+    const band = ageBand(p.age);
     const painNow = p.painNow || 'none';
     const past = p.pastInjuries || [];
     const areas = [...new Set([...(p.painAreas || []), ...past])];
-    const cautious = age >= 50 || past.length >= 2 || painNow !== 'none' || p.sleep === 'poor';
-    const deloadEvery = cautious ? 3 : 4;
+    const otherCaution = past.length >= 2 || painNow !== 'none' || p.sleep === 'poor';
+    const cautious = otherCaution || band.rate > 0;
+    const deloadEvery = otherCaution ? 3 : band.deloadEvery;
     const warnings = [];
     const rules = [];
 
@@ -511,16 +546,20 @@
     if (buildLen > 0 && grundLen < 1) grundLen = 1;
 
     /* volym */
-    const runDaysCap = Math.min(avail.length, lvl === 'adv' ? 6 : 5);
+    const runDaysCap = Math.min(avail.length, lvl === 'adv' ? 6 : 5, band.maxRunDays || 7);
     const availMin = Math.max(60, (runDaysCap - 1) * weekdayMin + longMax);
-    const peakTarget = goal.peak[lvl] || goal.peak.base;
+    const peakTarget = Math.min(goal.peak[lvl] || goal.peak.base, band.peakCap || 1e9);
+    const longCap = Math.min(goal.longCap, band.longCap || 1e9);
     let currentMin = (+p.weeklyKm || 0) * pc.easyMid / 60;
     if (walkRun) currentMin = 90;
     if (painNow === 'mild') currentMin *= 0.8;
     currentMin = clamp(currentMin, 60, availMin);
     const peak = Math.max(Math.min(peakTarget, availMin), Math.min(currentMin, availMin));
     let rate = lvl === 'base' ? 0.07 : 0.08;
-    if (cautious) rate -= 0.02;
+    rate -= Math.max(band.rate, otherCaution ? 0.02 : 0) + (otherCaution && band.rate ? 0.01 : 0);
+    rate = Math.max(0.04, Math.round(rate * 100) / 100);
+    if (band.key === 'youth' && goalKey === 'marathon') warnings.push({ level: 'warn', text: 'Maraton rekommenderas inte före 18 års ålder. Planen har ett tak för mängden, så den räcker inte för att genomföra ett maraton säkert. Välj hellre 10 km eller halvmaraton.' });
+    if (band.key === 'youth' && goalKey === 'half' && +p.age < 16) warnings.push({ level: 'warn', text: 'Halvmaraton är långt för en växande kropp. 5 eller 10 km är bättre mål före 16 års ålder.' });
     if (peak < peakTarget * 0.85 && goal.race) warnings.push({ level: 'info', text: `Med den tid du har valt landar planen på ca ${Math.round(availMin)} min löpning i veckan. Det räcker för att genomföra loppet, men mer tid ger mer marginal.` });
 
     const weeks = [];
@@ -599,6 +638,7 @@
       if (earlyCaution && phaseKey !== 'taper') nQ = 0;
       if (nRun <= 2) nQ = Math.min(nQ, 1);
       if (w.kind === 'deload' && phaseKey === 'bygg') nQ = 0;
+      if (band.maxQ) nQ = Math.min(nQ, band.maxQ);
 
       const longDay = raceDay !== null && i === total - 1 ? raceDay : avail.includes(6) ? 6 : avail.includes(5) ? 5 : avail[avail.length - 1];
       const runDays = chooseRunDays([...new Set([...avail, longDay])], nRun, longDay);
@@ -607,7 +647,7 @@
       // långpass med 10 %-regeln
       const frac = nRun <= 2 ? 0.45 : nRun === 3 ? 0.38 : 0.32;
       const maxRecent = Math.max(longSeed, ...recentLong.slice(-4));
-      let long = Math.min(vol * frac, goal.longCap, longMax, maxRecent * 1.1);
+      let long = Math.min(vol * frac, longCap, longMax, maxRecent * 1.1);
       if (w.kind === 'deload') long = Math.min(long, maxRecent * 0.8);
       long = round5(long);
 
@@ -656,7 +696,9 @@
     /* regler som förklarar planen */
     rules.push({ title: 'Långpasset växer högst 10 % åt gången', text: 'Jämfört med ditt längsta pass de senaste fyra veckorna. En stor studie (ca 588 000 löppass) fann att just plötsliga hopp i ett enskilt pass ökade risken för överbelastningsskador.' });
     if (walkRun) rules.push({ title: `${wrCount} veckor gång–löp innan du springer i ett svep`, text: 'Kondition kommer fort, men senor, ben och brosk behöver månader. Vi är långsammare än många nybörjarprogram, och varje steg upprepas regelbundet.' });
-    rules.push({ title: `Volymen ökar max ${Math.round(rate * 100)} % per vecka`, text: cautious ? 'Lägre takt än standard eftersom du ' + cautionReasons(age, past, painNow, p.sleep) + '.' : 'Och planen slutar öka när den når den volym ditt mål kräver.' });
+    rules.push({ title: `Volymen ökar max ${Math.round(rate * 100)} % per vecka`, text: cautious ? 'Lägre takt än standard eftersom du ' + cautionReasons(band, past, painNow, p.sleep) + '.' : 'Och planen slutar öka när den når den volym ditt mål kräver.' });
+    if (band.title && !band.unknown) rules.push({ title: band.title, text: band.text });
+    if (band.unknown) rules.push({ title: 'Ange gärna din ålder', text: 'Du lämnade åldern tom, så planen räknar som för en vuxen under 40. Från 40 år, och för den som är under 18, anpassas upplägget.' });
     rules.push({ title: `Var ${deloadEvery}:e vecka är lättare`, text: 'Ca 25 % mindre löpning. Det är då kroppen hinner reparera och förstärka sig.' });
     rules.push({ title: 'Ca 80 % av löpningen är lugn', text: 'Hårda pass ligger aldrig dagar i rad, och aldrig dagen före långpasset när det går att undvika.' });
     if ((painNow !== 'none' || past.length) && !walkRun) rules.push({ title: 'Inga hårda pass de första fyra veckorna', text: 'Eftersom du har eller har haft besvär bygger vi först tålighet med lugn löpning och styrka.' });
@@ -672,11 +714,12 @@
     for (const ph of phases) strength[ph.key] = strengthProgram(p, ph.key);
 
     return {
-      version: 2,
+      version: 3,
       created: dateKey(today),
       start: dateKey(start),
       goal: { key: goalKey, label: goal.label, race: goal.race, raceDate: raceDate ? dateKey(raceDate) : '', targetPace: gp ? fmtPace(gp) : '' },
       level: lvl,
+      ageBand: band.unknown ? '' : band.key,
       levelLabel: { starter: 'Nybörjare', base: 'Grundnivå', mid: 'Motionär', adv: 'Van löpare' }[lvl],
       paces: pc.known ? { easy: paceText(pc, 'easy'), tempo: paceText(pc, 'tempo'), p5: paceText(pc, 'p5'), p10: paceText(pc, 'p10') } : null,
       deloadEvery, rate, peak: Math.round(Math.max(...weeks.map(w => w.volume))), firstRun,
@@ -685,9 +728,9 @@
     };
   }
 
-  function cautionReasons(age, past, painNow, sleep) {
+  function cautionReasons(band, past, painNow, sleep) {
     const r = [];
-    if (age >= 50) r.push('är över 50');
+    if (band.rate && !band.unknown) r.push(band.key === 'youth' ? 'är under 18' : band.key === 'sixty' ? 'är 60 eller äldre' : `är ${band.label} år`);
     if (past.length >= 2) r.push('har haft flera skador senaste året');
     if (painNow !== 'none') r.push('har ont just nu');
     if (sleep === 'poor') r.push('sover dåligt');
@@ -762,7 +805,7 @@
         const sets = m ? +(m[2] || m[1]) : 2;
         const t = e.dose.match(/(\d+)(?:–(\d+))?\s*s\b/);
         const hold = t ? +(t[2] || t[1]) : 0;
-        const sides = /\/sida/.test(e.dose) && hold;
+        const sides = /\/(sida|ben)/.test(e.dose) && hold;
         const reps = e.dose.replace(/^[^×]*×\s*/, '');
         for (let k = 0; k < sets; k++) {
           const note = `Set ${k + 1} av ${sets}${ei < list.length - 1 || k < sets - 1 ? '' : ' – sista!'}`;
@@ -800,7 +843,7 @@
     return null;
   }
 
-  const api = { segments, DAYS, DAYS_SHORT, AREAS, MEDICAL, GOALS, PHASES, EX, buildPlan, assess, level, parseTime, fmtPace, dateKey, parseDate, mondayOf, addDays, strengthProgram };
+  const api = { ageBand, segments, DAYS, DAYS_SHORT, AREAS, MEDICAL, GOALS, PHASES, EX, buildPlan, assess, level, parseTime, fmtPace, dateKey, parseDate, mondayOf, addDays, strengthProgram };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Stegvis = api;
 })(typeof window !== 'undefined' ? window : this);
