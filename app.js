@@ -172,6 +172,55 @@
       </div>`;
   }
 
+  const RUN_TYPES = ['easy', 'long', 'quality', 'walkrun', 'race'];
+  const SHORT = s => ({ easy: 'Lugnt', long: 'Långpass', quality: s.title.split(' ')[0], walkrun: s.wr && s.wr[1] ? 'Gång–löp' : 'Löpning', strength: s.title, cross: 'Valfritt', race: 'Lopp' }[s.type] || s.title);
+
+  function heroWeek() {
+    const pl = state.plan;
+    const i = state.week;
+    const w = pl.weeks[i];
+    const now = currentWeekIndex(pl);
+    const start = S.parseDate(w.date);
+    const todayKey = S.dateKey(new Date());
+    const runs = w.sessions.filter(s => RUN_TYPES.includes(s.type));
+    const strength = w.sessions.filter(s => s.type === 'strength').length;
+    const longest = Math.max(0, ...runs.map(s => s.minutes));
+    const maxMin = Math.max(30, ...S.DAYS.map((d, k) => w.sessions.filter(s => s.day === k).reduce((a, s) => a + (s.minutes || 40), 0)));
+    const tags = [S.PHASES[w.phase].name];
+    if (w.kind === 'deload') tags.push('lättare vecka');
+    if (w.kind === 'repeat') tags.push('samma nivå igen');
+    if (w.kind === 'taper') tags.push('nedtrappning');
+    const end = S.addDays(start, 6);
+    const days = S.DAYS_SHORT.map((d, k) => {
+      const ss = w.sessions.filter(s => s.day === k);
+      const dt = S.addDays(start, k);
+      const today = S.dateKey(dt) === todayKey;
+      const blocks = ss.map(s => {
+        const l = state.log[s.id];
+        const h = Math.max(16, (s.minutes || 40) / maxMin * 100);
+        return `<span class="wb wb-${s.type} ${l ? (l.done ? 'did' : 'skip') : ''}" style="height:${h}%"><strong class="mm">${s.type === 'race' ? 'Lopp' : (s.minutes || '') + (l && l.done ? '✓' : '')}</strong><em>${esc(SHORT(s))}</em><small>${s.minutes ? s.minutes + ' min' : ''}${l && l.done ? ' ✓' : ''}</small></span>`;
+      }).join('');
+      return `<button class="wd ${today ? 'today' : ''} ${ss.length ? '' : 'restday'}" data-day="${k}" aria-label="${S.DAYS[k]} ${fmtDate(dt)}: ${ss.length ? esc(ss.map(s => s.title).join(', ')) : 'vila'}">
+        <span class="wcol">${blocks || '<span class="wrest">Vila</span>'}</span>
+        <span class="wlab"><b>${d}</b>${dt.getDate()}/${dt.getMonth() + 1}</span></button>`;
+    }).join('');
+    const ribbon = pl.weeks.map(x => `<button class="rb ${x.index === i ? 'sel' : ''} ${x.index === now ? 'now' : ''} ${x.kind}" data-week="${x.index}" aria-label="Vecka ${x.index + 1}"><i></i></button>`).join('');
+    return `<div class="wtop">
+        <div><h1>Vecka ${i + 1} <span class="of">av ${pl.weeks.length}</span></h1>
+          <p class="lead">${fmtDate(start)} – ${fmtDate(end)} · ${esc(tags.join(' · '))}${i === now ? ' · <b>denna vecka</b>' : ''}</p></div>
+        <div class="wnav"><button class="ghost" id="prevW" ${i === 0 ? 'disabled' : ''} aria-label="Föregående vecka">‹</button>${i !== now && now >= 0 && now < pl.weeks.length ? '<button class="ghost" id="nowW">Idag</button>' : ''}<button class="ghost" id="nextW" ${i === pl.weeks.length - 1 ? 'disabled' : ''} aria-label="Nästa vecka">›</button></div>
+      </div>
+      <div class="wstrip">${days}</div>
+      <p class="wkey"><span><i class="wb-easy"></i>Lugnt</span><span><i class="wb-quality"></i>Fart</span><span><i class="wb-strength"></i>Styrka</span>${w.sessions.some(s => s.type === 'cross') ? '<span><i class="wb-cross"></i>Valfritt</span>' : ''}<span>Siffran = minuter</span></p>
+      <div class="figs">
+        <div><b>${runs.length}</b><span>${w.phase === 'walkrun' ? 'gång–löp-pass' : 'löppass'}</span></div>
+        <div><b>${w.phase === 'walkrun' ? w.runMin : w.volume} min</b><span>löpning totalt</span></div>
+        <div><b>${longest} min</b><span>längsta passet</span></div>
+        <div><b>${strength}</b><span>styrkepass</span></div>
+      </div>
+      <div class="ribbon" aria-label="Alla veckor">${ribbon}</div>`;
+  }
+
   const TYPE_LABEL = { easy: 'Lugnt', long: 'Långpass', quality: 'Kvalitet', walkrun: 'Gång–löp', strength: 'Styrka', cross: 'Valfritt', race: 'Lopp' };
 
   function sessionHtml(s) {
@@ -227,20 +276,14 @@
     const start = S.parseDate(w.date);
     const todayKey = S.dateKey(new Date());
     const a = S.assess(pl, state.log, i);
-    const tags = [`<span class="tag">${esc(S.PHASES[w.phase].name)}</span>`];
-    if (w.kind === 'deload') tags.push('<span class="tag deload">Lättare vecka</span>');
-    if (w.kind === 'repeat') tags.push('<span class="tag repeat">Samma nivå igen</span>');
-    if (i === now) tags.push('<span class="tag now">Denna vecka</span>');
     const days = S.DAYS.map((d, k) => {
       const ss = w.sessions.filter(s => s.day === k);
       const dt = S.addDays(start, k);
-      return `<div class="day ${S.dateKey(dt) === todayKey ? 'today' : ''}"><div>${d}<small>${fmtDate(dt)}</small></div><div>${ss.length ? ss.map(sessionHtml).join('') : '<div class="rest">Vila – gärna en promenad eller 10 min rörlighet</div>'}</div></div>`;
+      return `<div class="day ${S.dateKey(dt) === todayKey ? 'today' : ''}" id="day-${k}"><div>${d}<small>${fmtDate(dt)}</small></div><div>${ss.length ? ss.map(sessionHtml).join('') : '<div class="rest">Vila – gärna en promenad eller 10 min rörlighet</div>'}</div></div>`;
     }).join('');
     const warn = i <= Math.max(now, 0) ? pl.warnings.filter(x => x.level === 'stop').map(x => `<div class="alert stop">${esc(x.text)}</div>`).join('') : '';
     return `<section class="band"><div class="wrap">
-      <div class="weekhead"><div><h2>Vecka ${i + 1} <span style="color:var(--mute);font-weight:600">av ${pl.weeks.length}</span></h2><div style="margin-top:6px">${tags.join('')}</div></div>
-        <div class="pager"><button class="btn sec small" id="prevW" ${i === 0 ? 'disabled' : ''} aria-label="Föregående vecka">‹ Förra</button>${i !== now && now >= 0 && now < pl.weeks.length ? '<button class="btn sec small" id="nowW">Idag</button>' : ''}<button class="btn sec small" id="nextW" ${i === pl.weeks.length - 1 ? 'disabled' : ''} aria-label="Nästa vecka">Nästa ›</button></div></div>
-      <p class="focus">${esc(w.focus)} Totalt ca ${w.volume} min${w.phase === 'walkrun' ? ` varav ${w.runMin} min löpning` : ' löpning'}.</p>
+      <p class="focus">${esc(w.focus)}</p>
       ${warn}
       ${todayBox(w, todayKey, start)}
       ${a ? `<div class="alert ${a.level}"><b>${esc(a.title)}</b>${esc(a.text)}${a.action === 'hold' && i < pl.weeks.length - 1 && !pl.holds.includes(i + 1) ? `<div style="margin-top:10px"><button class="btn small" id="hold">Lägg in en vecka på samma nivå</button></div>` : ''}</div>` : ''}
@@ -311,7 +354,7 @@
 
   function renderApp() {
     const pl = state.plan;
-    $('hero').innerHTML = heroPlan();
+    $('hero').innerHTML = state.view === 'week' ? heroWeek() : heroPlan();
     $('hero').hidden = false;
     $('lanes').hidden = true;
     $('newPlan').hidden = false;
@@ -396,6 +439,15 @@
     if (t.id === 'prevW') { state.week--; state.open = null; render(); return; }
     if (t.id === 'nextW') { state.week++; state.open = null; render(); return; }
     if (t.id === 'nowW') { state.week = currentWeekIndex(state.plan); render(); return; }
+    if (d.day !== undefined) {
+      const k = +d.day;
+      const first = state.plan.weeks[state.week].sessions.find(s => s.day === k);
+      state.open = first ? first.id : null;
+      render();
+      const el = $('day-' + k);
+      if (el) el.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+      return;
+    }
     if (d.open) { state.open = state.open === d.open ? null : d.open; render(); return; }
     if (d.log) {
       state.log[d.log] = { done: d.done === '1', rpe: $('rpe-' + d.log).value, pain: $('pain-' + d.log).value, at: new Date().toISOString() };
