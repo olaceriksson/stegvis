@@ -112,10 +112,12 @@ header p.lead{font-size:18px;max-width:60ch;opacity:.95}
 @media(hover:none) and (pointer:coarse){.swipehint{display:block}}
 #main .band:last-child{touch-action:pan-y}
 @media(prefers-reduced-motion:no-preference){
-  .in-r{animation:inR .22s ease-out}.in-l{animation:inL .22s ease-out}
+  .out-r,.out-l{transition:transform .17s ease-in,opacity .17s ease-in;opacity:0}
+  .out-r{transform:translateX(-90px)}.out-l{transform:translateX(90px)}
+  .in-r{animation:inR .42s cubic-bezier(.2,.75,.25,1)}.in-l{animation:inL .42s cubic-bezier(.2,.75,.25,1)}
   .bump{animation:bump .25s ease-out}
-  @keyframes inR{from{transform:translateX(36px);opacity:.3}to{transform:none;opacity:1}}
-  @keyframes inL{from{transform:translateX(-36px);opacity:.3}to{transform:none;opacity:1}}
+  @keyframes inR{from{transform:translateX(110px);opacity:0}to{transform:none;opacity:1}}
+  @keyframes inL{from{transform:translateX(-110px);opacity:0}to{transform:none;opacity:1}}
   @keyframes bump{0%,100%{transform:none}40%{transform:translateX(8px)}70%{transform:translateX(-4px)}}
 }
 /* guide (onboarding) */

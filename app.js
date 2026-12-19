@@ -568,21 +568,29 @@
 
   /* ---------- byta vecka med svep och piltangenter ---------- */
   const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const SLIDE_OUT = 170;   // ms – gamla veckan glider ut
+  let sliding = false;
+  const slideEls = () => [...document.querySelectorAll('#hero .wtop, #hero .wstrip, #hero .wkey, #hero .figs, #main .band:last-child')];
+
   function stepWeek(dir) {
-    if (!state.plan) return false;
+    if (!state.plan || sliding) return false;
     const to = state.week + dir;
     if (to < 0 || to >= state.plan.weeks.length) {
       // studs vid första/sista veckan
       if (!calm()) { const h = $('hero'); h.classList.remove('bump'); void h.offsetWidth; h.classList.add('bump'); }
       return false;
     }
-    state.week = to;
-    state.open = null;
-    render();
-    if (!calm()) for (const el of [document.querySelector('#hero .wstrip'), document.querySelector('#main .band:last-child')]) {
-      if (!el) continue;
-      el.classList.remove('in-l', 'in-r'); void el.offsetWidth; el.classList.add(dir > 0 ? 'in-r' : 'in-l');
-    }
+    const go = () => {
+      state.week = to;
+      state.open = null;
+      render();
+      if (!calm()) slideEls().forEach(el => el.classList.add(dir > 0 ? 'in-r' : 'in-l'));
+      sliding = false;
+    };
+    if (calm()) { go(); return true; }
+    sliding = true;
+    slideEls().forEach(el => el.classList.add(dir > 0 ? 'out-r' : 'out-l'));
+    setTimeout(go, SLIDE_OUT);
     return true;
   }
 
