@@ -156,6 +156,14 @@
     const end = S.addDays(S.parseDate(pl.start), pl.weeks.length * 7 - 1);
     const sessions = pl.weeks[Math.min(Math.max(now, 0), pl.weeks.length - 1)].sessions;
     const runs = sessions.filter(s => ['easy', 'long', 'quality', 'walkrun', 'race'].includes(s.type)).length;
+    // andel av veckans pass (i minuter) som är loggade som genomförda
+    const doneShare = w => {
+      const ss = w.sessions.filter(s => !s.optional);
+      const tot = ss.reduce((a, s) => a + (s.minutes || 30), 0);
+      const did = ss.filter(s => state.log[s.id] && state.log[s.id].done).reduce((a, s) => a + (s.minutes || 30), 0);
+      return tot ? Math.min(1, did / tot) : 0;
+    };
+    const anyDone = pl.weeks.some(w => doneShare(w) > 0);
     const phaseRow = pl.phases.map(ph => `<span style="flex:${ph.weeks}" title="${esc(ph.name)}">${esc(ph.name)}</span>`).join('');
     return `<h1>${esc(title)}</h1>
       <p class="lead">${esc(pl.levelLabel)} · start ${fmtDate(S.parseDate(pl.start))}, klar ${fmtDate(end)}${pl.goal.raceDate ? ' (loppdag)' : ''}</p>
@@ -166,9 +174,9 @@
         <div><b>var ${pl.deloadEvery}:e</b><span>vecka lättare</span></div>
       </div>
       <div class="chart" aria-label="Löpminuter per vecka">
-        <div class="bars">${pl.weeks.map(w => `<button class="bar ${w.phase === 'walkrun' ? 'walkrun' : ''} ${w.kind} ${w.index === now ? 'now' : ''} ${w.index === sel ? 'sel' : ''}" data-week="${w.index}" title="Vecka ${w.index + 1}: ${w.volume} min" aria-label="Vecka ${w.index + 1}, ${w.volume} minuter"><i style="height:${Math.max(4, w.volume / max * 100)}%"></i></button>`).join('')}</div>
+        <div class="bars">${pl.weeks.map(w => `<button class="bar ${w.phase === 'walkrun' ? 'walkrun' : ''} ${w.kind} ${w.index === now ? 'now' : ''} ${w.index === sel ? 'sel' : ''}" data-week="${w.index}" title="Vecka ${w.index + 1}: ${w.volume} min" aria-label="Vecka ${w.index + 1}, ${w.volume} minuter${doneShare(w) ? `, ${Math.round(doneShare(w) * 100)} % genomfört` : ''}"><i style="height:${Math.max(4, w.volume / max * 100)}%">${doneShare(w) ? `<b class="dn" style="height:${Math.round(doneShare(w) * 100)}%"></b>` : ''}</i></button>`).join('')}</div>
         <div class="phrow">${phaseRow}</div>
-        <div class="legend"><span><i style="background:#fff"></i>Uppbyggnad</span><span><i style="background:rgba(255,255,255,.5)"></i>Lättare vecka</span>${pl.firstRun !== 0 ? '<span><i style="background:repeating-linear-gradient(180deg,#fff 0 3px,rgba(255,255,255,.45) 3px 5px)"></i>Gång–löp</span>' : ''}<span><i style="background:var(--sun)"></i>Denna vecka</span></div>
+        <div class="legend"><span><i style="background:#fff"></i>Uppbyggnad</span><span><i style="background:rgba(255,255,255,.5)"></i>Lättare vecka</span>${pl.firstRun !== 0 ? '<span><i style="background:repeating-linear-gradient(180deg,#fff 0 3px,rgba(255,255,255,.45) 3px 5px)"></i>Gång–löp</span>' : ''}<span><i style="background:var(--sun)"></i>Denna vecka</span>${anyDone ? '<span><i style="background:#2fae62"></i>Genomfört</span>' : ''}</div>
       </div>`;
   }
 
@@ -208,7 +216,7 @@
         <div class="wnav"><button class="ghost" id="prevW" ${i === 0 ? 'disabled' : ''} aria-label="Föregående vecka">‹</button>${i !== now && now >= 0 && now < pl.weeks.length ? '<button class="ghost" id="nowW">Idag</button>' : ''}<button class="ghost" id="nextW" ${i === pl.weeks.length - 1 ? 'disabled' : ''} aria-label="Nästa vecka">›</button></div>
       </div>
       <div class="wstrip">${days}</div>
-      <p class="wkey"><span><i class="wb-easy"></i>Lugnt</span><span><i class="wb-quality"></i>Fart</span><span><i class="wb-strength"></i>Styrka</span>${w.sessions.some(s => s.type === 'cross') ? '<span><i class="wb-cross"></i>Valfritt</span>' : ''}<span>Siffran = minuter</span></p>
+      <p class="wkey"><span><i class="wb-easy"></i>Lugnt</span><span><i class="wb-quality"></i>Fart</span><span><i class="wb-strength"></i>Styrka</span>${w.sessions.some(s => s.type === 'cross') ? '<span><i class="wb-cross"></i>Valfritt</span>' : ''}${w.sessions.some(s => state.log[s.id] && state.log[s.id].done) ? '<span><i class="wb-did"></i>Genomfört</span>' : ''}<span>Siffran = minuter</span></p>
       <div class="ribbon" aria-label="Alla veckor">${ribbon}</div>
       <p class="swipehint">Svep åt sidan för att byta vecka</p>`;
   }
