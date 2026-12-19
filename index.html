@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stegvis löparapp</title>
+<meta name="claude:search" content="Stegvis är en löparapp på svenska som frågar om din form, dina skador, ditt mål och din tid och sedan bygger ett träningsupplägg vecka för vecka. Planen ökar belastningen försiktigt för att undvika skador och innehåller lugn löpning, kvalitetspass, långpass och styrketräning. Du kan logga pass, smärta och ansträngning och få förslag på när du ska backa. Liknar coachappar som Runna och Couch to 5K.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="theme-color" content="#c8432b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Stegvis">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#ffffff,#121417);--ink:light-dark(#16181d,#eef0f2);--mute:light-dark(#5b6068,#a3a9b1);
+  --line:light-dark(#e3e5e8,#2a2e34);--panel:light-dark(#f4f5f6,#1b1e23);
+  --track:#c8432b;--track2:light-dark(#a8361f,#e0603f);--onTrack:#fff;
+  --lane:light-dark(#1f4fd1,#7da2ff);--sun:#ffd23f;--ok:light-dark(#137a3e,#5fd08f);--warn:light-dark(#9a5a00,#f2b350);--stop:light-dark(#b3261e,#ff8a80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;line-height:1.05;margin:0}
+h1{font-size:clamp(34px,6vw,52px)}h2{font-size:clamp(26px,4vw,34px)}h3{font-size:22px}
+p{margin:.4em 0}
+a{color:var(--lane)}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--lane);outline-offset:2px}
+.band{padding-block:clamp(24px,4vw,48px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+.scroll{overflow-x:auto}
+
+/* löparbana i toppen */
+header{background:var(--track);color:var(--onTrack);position:relative;overflow:hidden}
+header::after{content:"";position:absolute;inset:auto 0 0 0;height:26px;background:repeating-linear-gradient(180deg,transparent 0 5px,rgba(255,255,255,.55) 5px 7px)}
+header .wrap{position:relative;z-index:1;padding-bottom:22px}
+.brand{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+.brand b{font:700 24px/1 "Barlow Condensed",sans-serif;letter-spacing:.02em;display:flex;align-items:center;gap:10px}
+.brand svg{width:30px;height:30px}
+.ghost{background:transparent;border:1.5px solid rgba(255,255,255,.7);color:#fff;border-radius:999px;padding:8px 16px;min-height:44px}
+.ghost:hover{background:rgba(255,255,255,.12)}
+header p.lead{font-size:18px;max-width:60ch;opacity:.95}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px 24px;margin:22px 0 8px}
+.figs div{border-top:2px solid rgba(255,255,255,.6);padding-top:6px}
+.figs b{display:block;font:700 34px/1 "Barlow Condensed",sans-serif}
+.figs span{font-size:14px;opacity:.9}
+
+/* volymdiagram */
+.chart{margin-top:18px}
+.bars{display:flex;align-items:flex-end;gap:3px;height:150px}
+.bar{flex:1;display:flex;flex-direction:column;justify-content:flex-end;height:100%;background:none;border:0;padding:0;min-width:6px}
+.bar i{display:block;border-radius:3px 3px 0 0;background:rgba(255,255,255,.92)}
+.bar.deload i,.bar.repeat i,.bar.taper i{background:rgba(255,255,255,.5)}
+.bar.walkrun i{background:repeating-linear-gradient(180deg,rgba(255,255,255,.92) 0 6px,rgba(255,255,255,.45) 6px 9px)}
+.bar.now i{background:var(--sun)}
+.bar.sel i{outline:2px solid var(--sun);outline-offset:2px}
+.bar:hover i{opacity:.8}
+.phrow{display:flex;gap:3px;margin-top:6px;font-size:13px}
+.phrow span{border-top:2px solid rgba(255,255,255,.75);padding-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;margin-top:8px;opacity:.95}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+
+/* guide (onboarding) */
+.lanes{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin-top:4px}
+.lanes button{background:rgba(255,255,255,.18);border:0;color:#fff;padding:8px 6px;text-align:left;border-radius:6px;font-size:14px;min-height:44px}
+.lanes button b{display:block;font:700 20px/1 "Barlow Condensed",sans-serif}
+.lanes button.on{background:#fff;color:var(--track2)}
+.lanes button.done{background:rgba(255,255,255,.35)}
+form.step{max-width:760px;margin:0 auto}
+fieldset{border:0;margin:0 0 26px;padding:0}
+legend{font:700 22px/1.1 "Barlow Condensed",sans-serif;margin-bottom:8px;padding:0}
+.hint{color:var(--mute);font-size:15px;margin:0 0 10px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}
+label.f{display:block;font-weight:600}
+label.f input,label.f select{display:block;width:100%;margin-top:6px}
+input[type=number],input[type=text],input[type=date],select{font-size:16px;min-height:46px;padding:8px 12px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg)}
+input:focus,select:focus{border-color:var(--lane)}
+.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px}
+.opts.days{grid-template-columns:repeat(7,minmax(0,1fr))}
+.opt{position:relative}
+.opt input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
+.opt span{display:block;border:1.5px solid var(--line);border-radius:10px;padding:10px 12px;min-height:46px;background:var(--bg)}
+.opt span small{display:block;color:var(--mute);font-size:14px;line-height:1.35}
+.days .opt span{text-align:center;padding:10px 2px;font-weight:600}
+.opt input:checked+span{border-color:var(--track);background:light-dark(#fdf0ed,#2b1a16);box-shadow:inset 0 0 0 1px var(--track)}
+.opt input:focus-visible+span{outline:3px solid var(--lane);outline-offset:2px}
+.nav{display:flex;justify-content:space-between;gap:12px;margin-top:10px;flex-wrap:wrap}
+.btn{border:0;border-radius:999px;padding:12px 24px;min-height:48px;font-weight:600;background:var(--track);color:#fff;font-size:17px}
+.btn:hover{background:var(--track2)}
+.btn.sec{background:var(--panel);color:var(--ink)}
+.body .btn.sec{background:var(--bg);border:1.5px solid var(--line)}
+.btn.small{padding:8px 16px;min-height:44px;font-size:15px}
+[hidden]{display:none!important}
+
+/* appen */
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:5}
+.tabs button{background:none;border:0;padding:14px 16px;min-height:48px;font-weight:600;color:var(--mute);border-bottom:3px solid transparent;flex:none}
+.tabs button.on{color:var(--ink);border-color:var(--track)}
+.weekhead{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:6px}
+.weekhead .pager{display:flex;gap:6px}
+.tag{display:inline-block;font-size:14px;font-weight:600;padding:2px 10px;border-radius:999px;background:var(--panel);margin-right:6px}
+.tag.deload,.tag.repeat{background:light-dark(#e7eefc,#1b2540);color:var(--lane)}
+.tag.now{background:var(--sun);color:#16181d}
+.focus{color:var(--mute);max-width:70ch}
+.alert{border-radius:12px;padding:14px 16px;margin:14px 0;background:var(--panel);border-left:5px solid var(--lane)}
+.alert.stop{border-color:var(--stop)}.alert.warn{border-color:var(--warn)}.alert.ok{border-color:var(--ok)}
+.alert b{display:block;margin-bottom:2px}
+.days7{display:grid;gap:10px;margin-top:14px}
+.day{display:grid;grid-template-columns:76px minmax(0,1fr);gap:14px;padding:12px 0;border-top:1px solid var(--line)}
+.day>div:first-child{font-weight:600}
+.day>div:first-child small{display:block;color:var(--mute);font-weight:400}
+.day.today>div:first-child{color:var(--track2)}
+.rest{color:var(--mute);padding-top:2px}
+.sess{border-radius:12px;background:var(--panel);margin-bottom:8px;overflow:hidden}
+.sess>button{display:grid;grid-template-columns:10px minmax(0,1fr) auto;gap:12px;align-items:center;width:100%;text-align:left;background:none;border:0;padding:12px 14px;min-height:56px}
+.sess .dot{width:10px;height:100%;min-height:34px;border-radius:5px}
+.sess .t{font-weight:600}
+.sess .m{color:var(--mute);font-size:14px}
+.sess .chk{font-size:14px;font-weight:600;white-space:nowrap}
+.chk.done{color:var(--ok)}.chk.skip{color:var(--mute)}
+.body{padding:0 16px 14px 36px}
+.body ol{margin:6px 0 10px;padding-left:20px}
+.body .int{font-size:15px;color:var(--mute)}
+.logrow{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.logrow label{font-size:15px;font-weight:600;display:flex;align-items:center;gap:8px}
+.logrow select{min-height:44px}
+.t-easy{background:#3d9a5b}.t-long{background:var(--lane)}.t-quality{background:var(--track)}.t-walkrun{background:#3d9a5b}.t-strength{background:#7a4fc8}.t-cross{background:#8a8f98}.t-race{background:var(--sun)}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:28px}
+.rule{padding:12px 0;border-top:1px solid var(--line)}
+.rule b{display:block}
+.rule p{color:var(--mute);margin:2px 0 0}
+.phase{display:grid;grid-template-columns:110px minmax(0,1fr);gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.phase b{font:700 20px/1.1 "Barlow Condensed",sans-serif}
+.weeklist{display:grid;gap:2px}
+.wl{display:grid;grid-template-columns:70px minmax(0,1fr) 70px;gap:12px;align-items:center;background:none;border:0;text-align:left;padding:8px 6px;border-radius:8px;min-height:44px}
+.wl:hover{background:var(--panel)}
+.wl .vb{height:12px;border-radius:3px;background:var(--track)}
+.wl.deload .vb,.wl.repeat .vb,.wl.taper .vb{background:light-dark(#e5a89b,#7a3a2c)}
+.wl.walkrun .vb{background:#3d9a5b}
+.wl small{color:var(--mute)}
+.ex{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;padding:12px 0;border-top:1px solid var(--line)}
+.ex b{font-size:17px}
+.ex .d{font-weight:600;white-space:nowrap}
+.ex p{grid-column:1/-1;color:var(--mute);margin:0;font-size:15px}
+.ex .v{grid-column:1/-1;font-size:14px}
+.rehab{font-size:13px;font-weight:600;color:var(--track2);margin-left:6px}
+.phsel{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 16px}
+.phsel button{border:1.5px solid var(--line);background:var(--bg);border-radius:999px;padding:8px 14px;min-height:44px}
+.phsel button.on{border-color:var(--track);background:light-dark(#fdf0ed,#2b1a16)}
+dl.prof{display:grid;grid-template-columns:minmax(120px,200px) minmax(0,1fr);gap:8px 16px;margin:0}
+dl.prof dt{color:var(--mute)}dl.prof dd{margin:0}
+footer{color:var(--mute);font-size:14px;border-top:1px solid var(--line)}
+/* dagens pass */
+.todaybox{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:var(--panel);border-radius:14px;padding:14px 16px;margin:14px 0}
+.todaybox small{display:block;color:var(--mute)}
+.todaybox b{font:700 22px/1.1 "Barlow Condensed",sans-serif}
+/* passtimer */
+#timer{position:fixed;inset:0;z-index:50;color:#fff;overflow-y:auto;transition:background .3s}
+.tm-in{max-width:560px;margin:0 auto;min-height:100%;display:flex;flex-direction:column;gap:10px;padding:max(16px,env(safe-area-inset-top)) 20px max(20px,env(safe-area-inset-bottom))}
+.tm-top{display:flex;justify-content:space-between;align-items:center;gap:12px;font-weight:600;opacity:.9}
+.tm-x{background:rgba(255,255,255,.15);border:0;color:#fff;width:44px;height:44px;border-radius:50%;font-size:18px;flex:none}
+.tm-h{font-size:clamp(40px,10vw,56px);margin-top:12px}
+.tm-sub,.tm-hint{opacity:.85;margin:0}.tm-hint{font-size:14px}
+.tm-list{list-style:none;padding:0;margin:8px 0;max-height:38vh;overflow-y:auto;border-top:1px solid rgba(255,255,255,.15)}
+.tm-list li{display:grid;grid-template-columns:10px minmax(0,1fr) auto;gap:12px;align-items:center;padding:7px 0;border-bottom:1px solid rgba(255,255,255,.1);font-size:15px}
+.tm-list i{width:10px;height:22px;border-radius:4px}
+.tm-big{border:0;border-radius:999px;min-height:60px;font-size:20px;font-weight:700;background:#fff;color:#16181d;margin-top:6px}
+.tm-link{background:none;border:0;color:#fff;text-decoration:underline;min-height:44px;opacity:.85}
+.tm-prefs{display:flex;gap:8px;justify-content:center}
+.tm-chip{border:1.5px solid rgba(255,255,255,.6);background:transparent;color:#fff;border-radius:999px;padding:8px 16px;min-height:44px;opacity:.7}
+.tm-chip.on{background:rgba(255,255,255,.22);opacity:1}
+.tm-chip::before{content:"Av: ";font-weight:400}.tm-chip.on::before{content:"På: "}
+.tm-bar,.tm-seg{height:6px;border-radius:3px;background:rgba(255,255,255,.25);overflow:hidden}
+.tm-bar i,.tm-seg i{display:block;height:100%;width:0;background:#fff}
+.tm-main{flex:1;display:flex;flex-direction:column;justify-content:center;text-align:center;gap:6px;padding:16px 0}
+.tm-kind{font-weight:600;opacity:.85;margin:0}
+.tm-label{font-size:clamp(40px,11vw,64px)}
+.tm-clock{font:700 clamp(84px,26vw,150px)/1 "Barlow Condensed",sans-serif;margin:6px 0;font-variant-numeric:tabular-nums}
+.tm-reps{font:700 clamp(36px,9vw,52px)/1.1 "Barlow Condensed",sans-serif;margin:8px 0}
+.tm-note{font-size:18px;opacity:.92;margin:8px 0 0}
+.tm-how{font-size:15px;opacity:.85;max-width:44ch;margin:6px auto 0}
+.tm-next{text-align:center;margin:0;font-size:17px}
+.tm-ctl{display:grid;grid-template-columns:64px minmax(0,1fr) 64px;gap:12px;align-items:center}
+.tm-sm{height:64px;border-radius:50%;border:0;background:rgba(255,255,255,.18);color:#fff;font-size:30px}
+.tm-sm:disabled{opacity:.35}
+.tm-play{height:72px;border-radius:999px;border:0;background:#fff;color:#16181d;font-size:22px;font-weight:700}
+.tm-tot{text-align:center;opacity:.85;margin:0;font-size:15px}
+.tm-confirm{position:fixed;inset:auto 0 0 0;background:#16181d;padding:20px 20px max(24px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:6px;text-align:center;border-radius:20px 20px 0 0;box-shadow:0 -10px 40px rgba(0,0,0,.4)}
+.tm-confirm[hidden]{display:none}
+.tm-log{display:grid;gap:14px;margin:16px 0}
+.tm-log label{display:grid;gap:6px;font-weight:600}
+.tm-log select{min-height:50px;border-radius:12px;border:0;padding:8px 12px;font-size:17px;background:#fff;color:#16181d}
+#timer button:focus-visible{outline:3px solid #ffd23f;outline-offset:2px}
+@media(prefers-reduced-motion:reduce){#timer{transition:none}}
+@media(max-width:560px){.figs{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:14px}.figs b{font-size:24px}.figs span{font-size:13px;line-height:1.25;display:block}.bars{height:96px}header p.lead{font-size:16px}.opts.days{grid-template-columns:repeat(4,minmax(0,1fr))}.day{grid-template-columns:minmax(0,1fr)}.body{padding-left:16px}.lanes button span{display:none}.phase{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:no-preference){.sess,.bar i{transition:background .15s}}
+</style>
+</head>
+<body>
+<header class="band">
+  <div class="wrap">
+    <div class="brand">
+      <b><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26h24M7 21h18M10 16h12M13 11h6" stroke="#fff" stroke-width="3" stroke-linecap="round"/></svg>Stegvis</b>
+      <button class="ghost" id="newPlan" hidden>Gör om planen</button>
+    </div>
+    <div id="hero">
+      <h1>Löpning som håller i längden</h1>
+      <p class="lead">Svara på frågor om din form, dina skador, ditt mål och din tid. Du får ett upplägg vecka för vecka, med löpning och styrka, som bygger upp kroppen i lagom takt.</p>
+    </div>
+    <div class="lanes" id="lanes"></div>
+  </div>
+</header>
+
+<main id="main"></main>
+
+<footer class="band">
+  <div class="wrap">
+    <p>Stegvis ger generella träningsråd och ersätter inte vård. Har du ont, bröstsmärta, yrsel eller en sjukdom som påverkar träning – prata med läkare eller fysioterapeut. Dina svar och din logg sparas bara i den här webbläsaren.</p>
+  </div>
+</footer>
+
+<script src="plan.js"></script>
+<script src="timer.js"></script>
+<script src="app.js"></script>
+<script>
+/* Offlinestöd när appen körs på en egen webbadress (inte i Claude) */
+if ('serviceWorker' in navigator && !/claude|anthropic/.test(location.hostname)) {
+  try { navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) {}
+}
+</script>
+</body>
+</html>

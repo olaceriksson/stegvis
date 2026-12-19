@@ -1,0 +1,443 @@
+/* Stegvis – gränssnitt */
+{
+  const S = window.Stegvis;
+  const KEY = 'stegvis.v1';
+  const $ = id => document.getElementById(id);
+  const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  const DEFAULT_PROFILE = {
+    age: '', sleep: 'ok', medical: [],
+    experience: '', canRun30: '', weeklyKm: '', runsPerWeek: '', longestKm: '', fiveK: '',
+    painNow: 'none', painAreas: [], pastInjuries: [],
+    goal: '', raceDate: '', targetTime: '',
+    days: [1, 3, 6], weekdayMin: 45, longMin: 60, strengthPerWeek: 2, equipment: 'none', crossTrain: false
+  };
+
+  let state = { profile: { ...DEFAULT_PROFILE }, step: 0, plan: null, log: {}, view: 'week', week: null, open: null, strPhase: null };
+
+  const load = () => { try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.profile) return s; } catch (e) { } return null; };
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ profile: state.profile, plan: state.plan, log: state.log, step: state.step })); } catch (e) { } };
+
+  /* ---------- frågeguiden ---------- */
+  const STEPS = [
+    { key: 'du', title: 'Du', sub: 'Hälsa och vardag' },
+    { key: 'lop', title: 'Löpning', sub: 'Var du står i dag' },
+    { key: 'skada', title: 'Skador', sub: 'Nu och senaste året' },
+    { key: 'mal', title: 'Mål', sub: 'Vad du vill nå' },
+    { key: 'tid', title: 'Tid', sub: 'Din vecka' }
+  ];
+
+  const radio = (name, val, items) => `<div class="opts">${items.map(([v, t, s]) => `<label class="opt"><input type="radio" name="${name}" id="${name}-${v}" value="${v}" ${String(val) === String(v) ? 'checked' : ''}><span>${t}${s ? `<small>${s}</small>` : ''}</span></label>`).join('')}</div>`;
+  const checks = (name, vals, items, cls = '') => `<div class="opts ${cls}">${items.map(([v, t, s]) => `<label class="opt"><input type="checkbox" name="${name}" id="${name}-${v}" value="${v}" ${vals.map(String).includes(String(v)) ? 'checked' : ''}><span>${t}${s ? `<small>${s}</small>` : ''}</span></label>`).join('')}</div>`;
+  const areaItems = Object.entries(S.AREAS).map(([k, v]) => [k, v]);
+
+  function stepHtml(i) {
+    const p = state.profile;
+    if (i === 0) return `
+      <fieldset><legend>Hur gammal är du?</legend>
+        <div class="grid2"><label class="f">Ålder<input type="number" id="age" name="age" inputmode="numeric" min="12" max="95" value="${esc(p.age)}" placeholder="t.ex. 38"></label></div>
+        <p class="hint">Från ca 50 års ålder tar senor och muskler längre tid att återhämta sig, så planen får fler lätta veckor.</p></fieldset>
+      <fieldset><legend>Hur sover du?</legend>
+        ${radio('sleep', p.sleep, [['good', 'Bra', '7+ timmar de flesta nätter'], ['ok', 'Okej', 'Ibland för lite'], ['poor', 'Dåligt', 'Ofta under 6 timmar eller orolig sömn']])}</fieldset>
+      <fieldset><legend>Gäller något av detta dig?</legend>
+        <p class="hint">Kryssa i det som stämmer. Då rekommenderar vi att du pratar med läkare innan du börjar.</p>
+        ${checks('medical', p.medical, Object.entries(S.MEDICAL))}</fieldset>`;
+    if (i === 1) return `
+      <fieldset><legend>Hur mycket har du sprungit?</legend>
+        ${radio('experience', p.experience, [['none', 'Aldrig eller länge sedan', 'Jag börjar från noll'], ['new', 'Nybörjare', 'Har sprungit mindre än ett halvår'], ['some', 'Ett tag', '6 månader till 2 år'], ['experienced', 'Van löpare', 'Mer än 2 år, regelbundet']])}</fieldset>
+      <fieldset id="fs-run30" ${p.experience === 'none' ? 'hidden' : ''}><legend>Kan du springa 30 minuter utan att gå?</legend>
+        ${radio('canRun30', p.canRun30, [['yes', 'Ja'], ['no', 'Nej, inte än']])}</fieldset>
+      <fieldset id="fs-volume" ${p.experience === 'none' ? 'hidden' : ''}><legend>De senaste fyra veckorna</legend>
+        <div class="grid2">
+          <label class="f">Km per vecka (ungefär)<input type="number" id="weeklyKm" name="weeklyKm" inputmode="decimal" min="0" max="200" value="${esc(p.weeklyKm)}" placeholder="t.ex. 15"></label>
+          <label class="f">Pass per vecka<input type="number" id="runsPerWeek" name="runsPerWeek" inputmode="numeric" min="0" max="14" value="${esc(p.runsPerWeek)}" placeholder="t.ex. 3"></label>
+          <label class="f">Längsta pass (km)<input type="number" id="longestKm" name="longestKm" inputmode="decimal" min="0" max="60" value="${esc(p.longestKm)}" placeholder="t.ex. 8"></label>
+        </div>
+        <p class="hint">Längsta passet är viktigt: planen låter aldrig ett pass bli mer än 10 % längre än det.</p></fieldset>
+      <fieldset id="fs-5k" ${p.experience === 'none' ? 'hidden' : ''}><legend>Tid på 5 km (frivilligt)</legend>
+        <div class="grid2"><label class="f">Senaste eller ungefärliga tid<input type="text" id="fiveK" name="fiveK" inputmode="numeric" value="${esc(p.fiveK)}" placeholder="mm:ss, t.ex. 28:30"></label></div>
+        <p class="hint">Med en tid kan vi ge fartförslag i min/km. Annars styr du på känsla och andning.</p></fieldset>`;
+    if (i === 2) return `
+      <fieldset><legend>Har du ont någonstans just nu?</legend>
+        ${radio('painNow', p.painNow, [['none', 'Nej', 'Inga besvär'], ['mild', 'Lite', 'Känner av något men kan springa'], ['ongoing', 'Ja', 'Smärta som stoppar eller påverkar löpningen']])}</fieldset>
+      <fieldset id="fs-areas" ${p.painNow === 'none' ? 'hidden' : ''}><legend>Var gör det ont?</legend>
+        ${checks('painAreas', p.painAreas, areaItems)}</fieldset>
+      <fieldset><legend>Skador senaste 12 månaderna</legend>
+        <p class="hint">Löparskador som gjort att du behövt vila eller dra ner. Den som har haft en skada är den som oftast får nästa, så vi lägger in förebyggande styrka.</p>
+        ${checks('pastInjuries', p.pastInjuries, areaItems)}</fieldset>`;
+    if (i === 3) {
+      const g = S.GOALS;
+      const race = p.goal && g[p.goal] && g[p.goal].race;
+      return `
+      <fieldset><legend>Vad är ditt mål?</legend>
+        ${radio('goal', p.goal, [
+          ['5k-first', 'Springa 5 km', 'Hela vägen utan att gå'], ['5k-fast', 'Snabbare 5 km', 'Slå min tid'], ['10k', '10 km', 'Genomföra eller förbättra'],
+          ['half', 'Halvmaraton', '21,1 km'], ['marathon', 'Maraton', '42,2 km'], ['health', 'Kondition och hälsa', 'Inget lopp, bara må bra'],
+          ['comeback', 'Comeback', 'Tillbaka efter uppehåll eller skada']])}</fieldset>
+      <fieldset id="fs-race" ${race ? '' : 'hidden'}><legend>Har du ett lopp inbokat?</legend>
+        <div class="grid2">
+          <label class="f">Datum (frivilligt)<input type="date" id="raceDate" name="raceDate" value="${esc(p.raceDate)}"></label>
+          <label class="f">Måltid (frivilligt)<input type="text" id="targetTime" name="targetTime" value="${esc(p.targetTime)}" placeholder="t.ex. 55:00 eller 1:59:00"></label>
+        </div>
+        <p class="hint">Utan datum får du en plan i rekommenderad längd. Med datum anpassar vi planen och säger till om tiden är för kort.</p></fieldset>`;
+    }
+    return `
+      <fieldset><legend>Vilka dagar kan du träna?</legend>
+        <p class="hint">Välj alla dagar som fungerar. Planen väljer ut löpdagar så att det blir vila mellan passen.</p>
+        ${checks('days', p.days, S.DAYS_SHORT.map((d, i) => [i, d]), 'days')}</fieldset>
+      <fieldset><legend>Hur mycket tid har du?</legend>
+        <div class="grid2">
+          <label class="f">Längsta pass en vardag<select id="weekdayMin" name="weekdayMin">${[20, 30, 40, 45, 60, 75, 90].map(v => `<option value="${v}" ${+p.weekdayMin === v ? 'selected' : ''}>${v} min</option>`).join('')}</select></label>
+          <label class="f">Längsta pass i helgen<select id="longMin" name="longMin">${[30, 45, 60, 75, 90, 120, 150, 180, 210].map(v => `<option value="${v}" ${+p.longMin === v ? 'selected' : ''}>${v < 60 ? v + ' min' : (v / 60).toString().replace('.', ',') + ' tim'}</option>`).join('')}</select></label>
+        </div></fieldset>
+      <fieldset><legend>Styrketräning</legend>
+        ${radio('strengthPerWeek', p.strengthPerWeek, [['2', '2 pass i veckan', 'Rekommenderas – ca 30 min'], ['1', '1 pass i veckan', 'Bättre än inget'], ['0', 'Ingen styrka', 'Inte rekommenderat']])}
+        <p class="hint" style="margin-top:14px">Vad har du tillgång till?</p>
+        ${radio('equipment', p.equipment, [['none', 'Inget', 'Kroppsvikt hemma'], ['home', 'Hantlar/gummiband', 'Hemma'], ['gym', 'Gym', 'Skivstång och maskiner']])}</fieldset>
+      <fieldset><legend>Alternativ träning</legend>
+        ${checks('crossTrain', p.crossTrain ? ['yes'] : [], [['yes', 'Jag vill ha ett valfritt pass utan stötar', 'Cykel, simning eller crosstrainer på en ledig dag']])}</fieldset>`;
+  }
+
+  function readForm() {
+    const f = $('wizard');
+    if (!f) return;
+    const p = state.profile;
+    const val = n => { const c = f.querySelector(`[name="${n}"]:checked`); return c ? c.value : null; };
+    const all = n => [...f.querySelectorAll(`[name="${n}"]:checked`)].map(c => c.value);
+    const has = n => !!f.querySelector(`[name="${n}"]`);
+    for (const n of ['age', 'weeklyKm', 'runsPerWeek', 'longestKm', 'fiveK', 'raceDate', 'targetTime', 'weekdayMin', 'longMin']) if ($(n)) p[n] = $(n).value;
+    for (const n of ['sleep', 'experience', 'canRun30', 'painNow', 'goal', 'strengthPerWeek', 'equipment']) if (has(n)) p[n] = val(n) ?? p[n];
+    for (const n of ['medical', 'painAreas', 'pastInjuries']) if (has(n)) p[n] = all(n);
+    if (has('days')) p.days = all('days').map(Number);
+    if (has('crossTrain')) p.crossTrain = all('crossTrain').includes('yes');
+  }
+
+  function stepError(i) {
+    const p = state.profile;
+    if (i === 1 && !p.experience) return 'Välj hur mycket du har sprungit.';
+    if (i === 1 && p.experience !== 'none' && !p.canRun30) return 'Svara på om du kan springa 30 minuter.';
+    if (i === 3 && !p.goal) return 'Välj ett mål.';
+    if (i === 4 && p.days.length < 2) return 'Välj minst två dagar.';
+    return '';
+  }
+
+  function renderWizard() {
+    $('hero').hidden = false;
+    $('newPlan').hidden = !state.plan;
+    $('newPlan').textContent = 'Tillbaka till planen';
+    $('lanes').hidden = false;
+    $('lanes').innerHTML = STEPS.map((s, i) => `<button type="button" data-step="${i}" class="${i === state.step ? 'on' : i < state.step ? 'done' : ''}" aria-current="${i === state.step ? 'step' : 'false'}"><b>${s.title}</b><span>${s.sub}</span></button>`).join('');
+    const last = state.step === STEPS.length - 1;
+    $('main').innerHTML = `<section class="band"><form class="step" id="wizard" novalidate>
+      <h2 style="margin-bottom:18px">${STEPS[state.step].title}: ${STEPS[state.step].sub.toLowerCase()}</h2>
+      ${stepHtml(state.step)}
+      <p id="err" class="alert warn" hidden></p>
+      <div class="nav">
+        <button type="button" class="btn sec" id="back" ${state.step === 0 ? 'hidden' : ''}>Tillbaka</button>
+        <button type="submit" class="btn" id="next">${last ? 'Skapa min plan' : 'Nästa'}</button>
+      </div></form></section>`;
+  }
+
+  /* ---------- planen ---------- */
+  function currentWeekIndex(plan) {
+    const start = S.parseDate(plan.start);
+    const days = Math.floor((new Date() - start) / 864e5);
+    return days < 0 ? -1 : Math.floor(days / 7);
+  }
+
+  function fmtDate(d) { return d.toLocaleDateString('sv-SE', { day: 'numeric', month: 'short' }); }
+
+  function heroPlan() {
+    const pl = state.plan;
+    const now = currentWeekIndex(pl);
+    const max = Math.max(...pl.weeks.map(w => w.volume));
+    const sel = state.week;
+    const title = pl.goal.race ? `${pl.goal.label} på ${pl.weeks.length} veckor` : `${pl.goal.label} – ${pl.weeks.length} veckor`;
+    const end = S.addDays(S.parseDate(pl.start), pl.weeks.length * 7 - 1);
+    const sessions = pl.weeks[Math.min(Math.max(now, 0), pl.weeks.length - 1)].sessions;
+    const runs = sessions.filter(s => ['easy', 'long', 'quality', 'walkrun', 'race'].includes(s.type)).length;
+    const phaseRow = pl.phases.map(ph => `<span style="flex:${ph.weeks}" title="${esc(ph.name)}">${esc(ph.name)}</span>`).join('');
+    return `<h1>${esc(title)}</h1>
+      <p class="lead">${esc(pl.levelLabel)} · start ${fmtDate(S.parseDate(pl.start))}, klar ${fmtDate(end)}${pl.goal.raceDate ? ' (loppdag)' : ''}</p>
+      <div class="figs">
+        <div><b>${runs}</b><span>löppass i veckan nu</span></div>
+        <div><b>${pl.strengthPerWeek}</b><span>styrkepass i veckan</span></div>
+        <div><b>${String(Math.round(pl.peak / 60 * 10) / 10).replace('.', ',')} h</b><span>mest löpning en vecka</span></div>
+        <div><b>var ${pl.deloadEvery}:e</b><span>vecka lättare</span></div>
+      </div>
+      <div class="chart" aria-label="Löpminuter per vecka">
+        <div class="bars">${pl.weeks.map(w => `<button class="bar ${w.phase === 'walkrun' ? 'walkrun' : ''} ${w.kind} ${w.index === now ? 'now' : ''} ${w.index === sel ? 'sel' : ''}" data-week="${w.index}" title="Vecka ${w.index + 1}: ${w.volume} min" aria-label="Vecka ${w.index + 1}, ${w.volume} minuter"><i style="height:${Math.max(4, w.volume / max * 100)}%"></i></button>`).join('')}</div>
+        <div class="phrow">${phaseRow}</div>
+        <div class="legend"><span><i style="background:#fff"></i>Uppbyggnad</span><span><i style="background:rgba(255,255,255,.5)"></i>Lättare vecka</span>${pl.firstRun !== 0 ? '<span><i style="background:repeating-linear-gradient(180deg,#fff 0 3px,rgba(255,255,255,.45) 3px 5px)"></i>Gång–löp</span>' : ''}<span><i style="background:var(--sun)"></i>Denna vecka</span></div>
+      </div>`;
+  }
+
+  const TYPE_LABEL = { easy: 'Lugnt', long: 'Långpass', quality: 'Kvalitet', walkrun: 'Gång–löp', strength: 'Styrka', cross: 'Valfritt', race: 'Lopp' };
+
+  function sessionHtml(s) {
+    const l = state.log[s.id];
+    const open = state.open === s.id;
+    const mark = l ? (l.done ? `<span class="chk done">✓ Klar${l.seconds >= 60 ? ' · ' + Math.round(l.seconds / 60) + ' min' : ''}</span>` : `<span class="chk skip">Hoppade över</span>`) : '';
+    const meta = [TYPE_LABEL[s.type], s.minutes ? `${s.minutes} min` : ''].filter(Boolean).join(' · ');
+    return `<div class="sess">
+      <button data-open="${s.id}" aria-expanded="${open}"><i class="dot t-${s.type}"></i><span><span class="t">${esc(s.title)}</span><br><span class="m">${esc(meta)}</span></span>${mark}</button>
+      ${open ? `<div class="body">
+        <p class="int">${esc(s.intensity)}</p>
+        <ol>${s.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol>
+        ${window.StegvisTimer && s.type !== 'race' ? `<button class="btn small" data-timer="${s.id}" style="margin:0 8px 8px 0">Starta passet med timer</button>` : ''}
+        ${s.type === 'strength' ? `<button class="btn sec small" data-goto-str="${esc(s.phase)}">Visa övningarna</button>` : ''}
+        ${s.type === 'quality' || s.type === 'race' ? `<details><summary>Uppvärmning</summary><ol>${state.plan.warmup.map(x => `<li>${esc(x)}</li>`).join('')}</ol></details>` : ''}
+        <div class="logrow">
+          <label>Ansträngning <select id="rpe-${s.id}">${['', 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(v => `<option value="${v}" ${l && String(l.rpe) === String(v) ? 'selected' : ''}>${v === '' ? '–' : v + '/10'}</option>`).join('')}</select></label>
+          <label>Smärta <select id="pain-${s.id}">${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(v => `<option value="${v}" ${l && +l.pain === v ? 'selected' : ''}>${v}/10</option>`).join('')}</select></label>
+          <button class="btn small" data-log="${s.id}" data-done="1">Klar</button>
+          <button class="btn sec small" data-log="${s.id}" data-done="0">Hoppade över</button>
+          ${l ? `<button class="btn sec small" data-unlog="${s.id}">Ångra</button>` : ''}
+        </div></div>` : ''}
+    </div>`;
+  }
+
+  function todayBox(w, todayKey, start) {
+    const k = S.DAYS.findIndex((d, i) => S.dateKey(S.addDays(start, i)) === todayKey);
+    if (k < 0) return '';
+    const ss = w.sessions.filter(s => s.day === k && s.type !== 'race' && !state.log[s.id]);
+    if (!ss.length) return '';
+    return ss.map(s => `<div class="todaybox"><div><small>Idag${s.optional ? ' (valfritt)' : ''}</small><b>${esc(s.title)}</b></div><button class="btn" data-timer="${s.id}">Starta</button></div>`).join('');
+  }
+
+  function findSession(id) {
+    for (const w of state.plan.weeks) for (const s of w.sessions) if (s.id === id) return s;
+    return null;
+  }
+
+  function startTimer(id, resume) {
+    const s = findSession(id);
+    if (!s || !window.StegvisTimer) return;
+    window.StegvisTimer.open(s, state.plan, data => {
+      state.log[id] = { done: true, rpe: data.rpe, pain: data.pain, seconds: data.seconds, at: new Date().toISOString() };
+      state.open = null; save(); render();
+    }, resume);
+  }
+
+  function viewWeek() {
+    const pl = state.plan;
+    const i = state.week;
+    const w = pl.weeks[i];
+    const now = currentWeekIndex(pl);
+    const start = S.parseDate(w.date);
+    const todayKey = S.dateKey(new Date());
+    const a = S.assess(pl, state.log, i);
+    const tags = [`<span class="tag">${esc(S.PHASES[w.phase].name)}</span>`];
+    if (w.kind === 'deload') tags.push('<span class="tag deload">Lättare vecka</span>');
+    if (w.kind === 'repeat') tags.push('<span class="tag repeat">Samma nivå igen</span>');
+    if (i === now) tags.push('<span class="tag now">Denna vecka</span>');
+    const days = S.DAYS.map((d, k) => {
+      const ss = w.sessions.filter(s => s.day === k);
+      const dt = S.addDays(start, k);
+      return `<div class="day ${S.dateKey(dt) === todayKey ? 'today' : ''}"><div>${d}<small>${fmtDate(dt)}</small></div><div>${ss.length ? ss.map(sessionHtml).join('') : '<div class="rest">Vila – gärna en promenad eller 10 min rörlighet</div>'}</div></div>`;
+    }).join('');
+    const warn = i <= Math.max(now, 0) ? pl.warnings.filter(x => x.level === 'stop').map(x => `<div class="alert stop">${esc(x.text)}</div>`).join('') : '';
+    return `<section class="band"><div class="wrap">
+      <div class="weekhead"><div><h2>Vecka ${i + 1} <span style="color:var(--mute);font-weight:600">av ${pl.weeks.length}</span></h2><div style="margin-top:6px">${tags.join('')}</div></div>
+        <div class="pager"><button class="btn sec small" id="prevW" ${i === 0 ? 'disabled' : ''} aria-label="Föregående vecka">‹ Förra</button>${i !== now && now >= 0 && now < pl.weeks.length ? '<button class="btn sec small" id="nowW">Idag</button>' : ''}<button class="btn sec small" id="nextW" ${i === pl.weeks.length - 1 ? 'disabled' : ''} aria-label="Nästa vecka">Nästa ›</button></div></div>
+      <p class="focus">${esc(w.focus)} Totalt ca ${w.volume} min${w.phase === 'walkrun' ? ` varav ${w.runMin} min löpning` : ' löpning'}.</p>
+      ${warn}
+      ${todayBox(w, todayKey, start)}
+      ${a ? `<div class="alert ${a.level}"><b>${esc(a.title)}</b>${esc(a.text)}${a.action === 'hold' && i < pl.weeks.length - 1 && !pl.holds.includes(i + 1) ? `<div style="margin-top:10px"><button class="btn small" id="hold">Lägg in en vecka på samma nivå</button></div>` : ''}</div>` : ''}
+      <div class="days7">${days}</div>
+    </div></section>`;
+  }
+
+  function viewOverview() {
+    const pl = state.plan;
+    const max = Math.max(...pl.weeks.map(w => w.volume));
+    const other = pl.warnings.filter(x => x.level !== 'stop');
+    return `<section class="band"><div class="wrap">
+      ${pl.warnings.filter(x => x.level === 'stop').map(x => `<div class="alert stop">${esc(x.text)}</div>`).join('')}
+      ${other.map(x => `<div class="alert ${x.level}">${esc(x.text)}</div>`).join('')}
+      <div class="cols">
+        <div><h2>Så skyddar planen dig</h2>${pl.rules.map(r => `<div class="rule"><b>${esc(r.title)}</b><p>${esc(r.text)}</p></div>`).join('')}</div>
+        <div><h2>Faserna</h2>${pl.phases.map(ph => `<div class="phase"><div><b>${esc(ph.name)}</b><br><small>v ${ph.start + 1}–${ph.start + ph.weeks}</small></div><div>${esc(ph.focus)}</div></div>`).join('')}
+          ${pl.paces ? `<h3 style="margin-top:24px">Dina farter</h3><div class="rule"><b>Lugnt och långpass</b><p>${esc(pl.paces.easy)}</p></div><div class="rule"><b>Tröskel</b><p>${esc(pl.paces.tempo)}</p></div><div class="rule"><b>10 km-fart / 5 km-fart</b><p>${esc(pl.paces.p10)} / ${esc(pl.paces.p5)}</p></div>${pl.goal.targetPace ? `<div class="rule"><b>Målfart i loppet</b><p>ca ${esc(pl.goal.targetPace)} /km</p></div>` : ''}` : ''}
+        </div>
+      </div>
+      <h2 style="margin-top:32px">Alla veckor</h2>
+      <div class="weeklist">${pl.weeks.map(w => `<button class="wl ${w.phase === 'walkrun' ? 'walkrun' : ''} ${w.kind}" data-week="${w.index}"><span>Vecka ${w.index + 1}<br><small>${fmtDate(S.parseDate(w.date))}</small></span><span><span class="vb" style="display:block;width:${Math.max(3, w.volume / max * 100)}%"></span><small>${esc(S.PHASES[w.phase].name)}${w.kind === 'deload' ? ' · lättare' : w.kind === 'repeat' ? ' · samma nivå' : ''} · ${w.sessions.filter(s => s.type !== 'strength' && s.type !== 'cross').length} pass</small></span><span>${w.volume} min</span></button>`).join('')}</div>
+    </div></section>`;
+  }
+
+  function viewStrength() {
+    const pl = state.plan;
+    const keys = pl.phases.map(p => p.key).filter((k, i, a) => a.indexOf(k) === i);
+    const now = currentWeekIndex(pl);
+    const cur = pl.weeks[Math.min(Math.max(now, 0), pl.weeks.length - 1)].phase;
+    const ph = state.strPhase && pl.strength[state.strPhase] ? state.strPhase : cur;
+    const pr = pl.strength[ph];
+    const list = arr => arr.map(e => `<div class="ex"><b>${esc(e.name)}${e.rehab ? '<span class="rehab">för ditt skadeområde</span>' : ''}</b><span class="d">${esc(e.dose)}</span><p>${esc(e.how)}</p><span class="v">${esc(e.variant)}</span></div>`).join('');
+    return `<section class="band"><div class="wrap">
+      <h2>Styrka för löpare</h2>
+      <p class="focus">Två pass som turas om, A och B, ca 30 minuter. Programmet ändras med faserna: först teknik och uthållighet, sedan tyngre, och till sist explosivt och mindre.</p>
+      <div class="phsel">${keys.map(k => `<button data-strph="${k}" class="${k === ph ? 'on' : ''}">${esc(S.PHASES[k].name)}</button>`).join('')}</div>
+      <div class="alert"><b>${esc(pr.dose.sets)} × ${esc(pr.dose.reps)}</b>${esc(pr.dose.tempo)}</div>
+      ${pr.notes.length ? pr.notes.map(n => `<div class="alert warn"><b>${esc(n.area)}</b>${esc(n.note)}</div>`).join('') : ''}
+      <div class="cols"><div><h3>Program A</h3>${list(pr.A)}</div><div><h3>Program B</h3>${list(pr.B)}</div></div>
+      ${state.plan.strengthPerWeek === 0 ? '<p class="alert warn">Du har valt bort styrka. Ändra under Profil om du vill lägga in den i veckorna.</p>' : ''}
+    </div></section>`;
+  }
+
+  function viewProfile() {
+    const p = state.profile;
+    const g = S.GOALS[p.goal];
+    const rows = [
+      ['Ålder', p.age || '–'], ['Sömn', { good: 'Bra', ok: 'Okej', poor: 'Dålig' }[p.sleep]],
+      ['Erfarenhet', { none: 'Börjar från noll', new: 'Nybörjare', some: 'Ett tag', experienced: 'Van löpare' }[p.experience] || '–'],
+      ['Km per vecka', p.weeklyKm || '–'], ['Längsta pass', p.longestKm ? p.longestKm + ' km' : '–'], ['5 km-tid', p.fiveK || '–'],
+      ['Ont nu', { none: 'Nej', mild: 'Lite', ongoing: 'Ja' }[p.painNow] + (p.painAreas.length ? ' – ' + p.painAreas.map(a => S.AREAS[a]).join(', ') : '')],
+      ['Skador senaste året', p.pastInjuries.map(a => S.AREAS[a]).join(', ') || 'Inga'],
+      ['Mål', g ? g.label : '–'], ['Loppdatum', p.raceDate || '–'], ['Måltid', p.targetTime || '–'],
+      ['Dagar', p.days.map(d => S.DAYS_SHORT[d]).join(', ')], ['Tid', `${p.weekdayMin} min vardag, ${p.longMin} min helg`],
+      ['Styrka', `${p.strengthPerWeek} pass, ${{ none: 'kroppsvikt', home: 'hemma med vikter', gym: 'gym' }[p.equipment]}`]
+    ];
+    return `<section class="band"><div class="wrap" style="max-width:760px">
+      <h2>Dina svar</h2>
+      <p class="focus">Har något ändrats – en skada, mer tid, nytt mål? Uppdatera svaren så räknas planen om från nästa måndag. Loggen för gamla veckor försvinner då.</p>
+      <dl class="prof" style="margin:18px 0">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+      <div class="nav"><button class="btn" id="edit">Ändra svaren</button><button class="btn sec" id="copy">Kopiera planen som text</button></div>
+      <p id="copied" class="hint" hidden>Planen är kopierad.</p>
+      <div class="nav" style="margin-top:30px"><button class="btn sec" id="reset">Börja om från början</button></div>
+      <p id="resetAsk" class="alert warn" hidden>Allt raderas: svar, plan och logg. <button class="btn small" id="resetYes">Ja, radera</button></p>
+    </div></section>`;
+  }
+
+  function renderApp() {
+    const pl = state.plan;
+    $('hero').innerHTML = heroPlan();
+    $('hero').hidden = false;
+    $('lanes').hidden = true;
+    $('newPlan').hidden = false;
+    $('newPlan').textContent = 'Ändra svaren';
+    const tabs = [['week', 'Vecka'], ['overview', 'Översikt'], ['strength', 'Styrka'], ['profile', 'Profil']];
+    const body = { week: viewWeek, overview: viewOverview, strength: viewStrength, profile: viewProfile }[state.view]();
+    $('main').innerHTML = `<nav class="tabs band" style="padding-block:0" aria-label="Vyer"><div class="wrap scroll" style="display:flex;gap:4px">${tabs.map(([k, t]) => `<button data-view="${k}" class="${state.view === k ? 'on' : ''}">${t}</button>`).join('')}</div></nav>${body}`;
+  }
+
+  const HERO_START = $('hero').innerHTML;
+
+  function render() {
+    if (state.plan && state.mode !== 'wizard') renderApp();
+    else { $('hero').innerHTML = HERO_START; renderWizard(); }
+    snap();
+  }
+
+  function makePlan() {
+    state.plan = S.buildPlan(state.profile);
+    state.log = {};
+    state.mode = 'app';
+    state.view = 'overview';
+    const now = currentWeekIndex(state.plan);
+    state.week = Math.min(Math.max(now, 0), state.plan.weeks.length - 1);
+    save();
+    render();
+    window.scrollTo({ top: 0 });
+  }
+
+  function planText() {
+    const pl = state.plan;
+    const out = [`Stegvis – ${pl.goal.label}, ${pl.weeks.length} veckor från ${pl.start}`, ''];
+    for (const w of pl.weeks) {
+      out.push(`Vecka ${w.index + 1} (${w.date}) – ${S.PHASES[w.phase].name}${w.kind === 'deload' ? ', lättare' : ''} – ca ${w.volume} min`);
+      for (const s of w.sessions) out.push(`  ${S.DAYS_SHORT[s.day]}: ${s.title}${s.optional ? ' (valfritt)' : ''}`);
+    }
+    return out.join('\n');
+  }
+
+  /* ---------- händelser ---------- */
+  document.addEventListener('submit', e => {
+    if (e.target.id !== 'wizard') return;
+    e.preventDefault();
+    readForm();
+    const err = stepError(state.step);
+    if (err) { $('err').textContent = err; $('err').hidden = false; return; }
+    if (state.step < STEPS.length - 1) { state.step++; save(); render(); $('main').scrollIntoView({ block: 'start' }); }
+    else makePlan();
+  });
+
+  document.addEventListener('change', e => {
+    if (!$('wizard') || !$('wizard').contains(e.target)) return;
+    readForm();
+    const p = state.profile;
+    const show = (id, on) => { if ($(id)) $(id).hidden = !on; };
+    show('fs-run30', p.experience !== 'none');
+    show('fs-volume', p.experience !== 'none');
+    show('fs-5k', p.experience !== 'none');
+    show('fs-areas', p.painNow !== 'none');
+    show('fs-race', S.GOALS[p.goal] && S.GOALS[p.goal].race);
+    save(); snap();
+  });
+
+  document.addEventListener('click', e => {
+    const t = e.target.closest('button');
+    if (!t) return;
+    const d = t.dataset;
+    if (t.id === 'back') { readForm(); state.step--; render(); return; }
+    if (d.step !== undefined && $('wizard')) {
+      readForm();
+      const to = +d.step;
+      for (let i = state.step; i < to; i++) if (stepError(i)) { state.step = i; render(); $('err').textContent = stepError(i); $('err').hidden = false; return; }
+      state.step = to; render(); return;
+    }
+    if (t.id === 'newPlan') {
+      if (state.mode === 'wizard' && state.plan) { state.mode = 'app'; render(); return; }
+      state.mode = 'wizard'; state.step = 0; render(); return;
+    }
+    if (t.id === 'edit') { state.mode = 'wizard'; state.step = 0; render(); window.scrollTo({ top: 0 }); return; }
+    if (d.view) { state.view = d.view; state.open = null; render(); return; }
+    if (d.week !== undefined) { state.week = +d.week; state.view = 'week'; state.open = null; render(); if (!t.classList.contains('bar')) window.scrollTo({ top: $('main').offsetTop }); return; }
+    if (t.id === 'prevW') { state.week--; state.open = null; render(); return; }
+    if (t.id === 'nextW') { state.week++; state.open = null; render(); return; }
+    if (t.id === 'nowW') { state.week = currentWeekIndex(state.plan); render(); return; }
+    if (d.open) { state.open = state.open === d.open ? null : d.open; render(); return; }
+    if (d.log) {
+      state.log[d.log] = { done: d.done === '1', rpe: $('rpe-' + d.log).value, pain: $('pain-' + d.log).value, at: new Date().toISOString() };
+      state.open = null; save(); render(); return;
+    }
+    if (d.timer) { startTimer(d.timer); return; }
+    if (d.unlog) { delete state.log[d.unlog]; save(); render(); return; }
+    if (d.gotoStr) { state.view = 'strength'; state.strPhase = d.gotoStr; render(); return; }
+    if (d.strph) { state.strPhase = d.strph; render(); return; }
+    if (t.id === 'hold') {
+      const holds = [...(state.plan.holds || []), state.week + 1];
+      state.plan = S.buildPlan(state.profile, { holds, start: S.parseDate(state.plan.start), today: S.parseDate(state.plan.created) });
+      save(); render(); return;
+    }
+    if (t.id === 'copy') {
+      navigator.clipboard.writeText(planText()).then(() => { $('copied').hidden = false; }).catch(() => { $('copied').textContent = 'Kunde inte kopiera i den här vyn.'; $('copied').hidden = false; });
+      return;
+    }
+    if (t.id === 'reset') { $('resetAsk').hidden = false; return; }
+    if (t.id === 'resetYes') { try { localStorage.removeItem(KEY); } catch (e) { } state = { profile: { ...DEFAULT_PROFILE }, step: 0, plan: null, log: {}, view: 'week', week: null, open: null }; render(); return; }
+  });
+
+  /* ---------- start ---------- */
+  function snap() { window.claude?.hot?.snapshot?.(() => ({ profile: state.profile, step: state.step, mode: state.mode, view: state.view, week: state.week })); }
+
+  function start(hot) {
+    const saved = load();
+    if (saved) Object.assign(state, saved);
+    if (hot && hot.profile) Object.assign(state, hot);
+    if (state.plan && (state.plan.version || 1) < 2) {
+      // äldre planer saknar intervalldata för timern – räkna om med samma start
+      const old = state.plan;
+      state.plan = S.buildPlan(state.profile, { holds: old.holds || [], start: S.parseDate(old.start), today: S.parseDate(old.created) });
+      save();
+    }
+    if (state.plan) {
+      if (!state.mode) state.mode = 'app';
+      if (state.week == null || !state.plan.weeks[state.week]) state.week = Math.min(Math.max(currentWeekIndex(state.plan), 0), state.plan.weeks.length - 1);
+    } else state.mode = 'wizard';
+    render();
+    const r = state.plan && window.StegvisTimer && window.StegvisTimer.pending();
+    if (r) { if (findSession(r.sid)) startTimer(r.sid, r); else window.StegvisTimer.forget(); }
+  }
+  window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+}
