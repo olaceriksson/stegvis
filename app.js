@@ -218,7 +218,8 @@
         <div><b>${longest} min</b><span>längsta passet</span></div>
         <div><b>${strength}</b><span>styrkepass</span></div>
       </div>
-      <div class="ribbon" aria-label="Alla veckor">${ribbon}</div>`;
+      <div class="ribbon" aria-label="Alla veckor">${ribbon}</div>
+      <p class="swipehint">Svep åt sidan för att byta vecka</p>`;
   }
 
   const TYPE_LABEL = { easy: 'Lugnt', long: 'Långpass', quality: 'Kvalitet', walkrun: 'Gång–löp', strength: 'Styrka', cross: 'Valfritt', race: 'Lopp' };
@@ -529,8 +530,8 @@
     if (t.id === 'edit') { state.mode = 'wizard'; state.step = 0; render(); window.scrollTo({ top: 0 }); return; }
     if (d.view) { state.view = d.view; state.open = null; render(); window.scrollTo({ top: 0 }); return; }
     if (d.week !== undefined) { state.week = +d.week; state.view = 'week'; state.open = null; render(); window.scrollTo({ top: 0 }); return; }
-    if (t.id === 'prevW') { state.week--; state.open = null; render(); return; }
-    if (t.id === 'nextW') { state.week++; state.open = null; render(); return; }
+    if (t.id === 'prevW') { stepWeek(-1); return; }
+    if (t.id === 'nextW') { stepWeek(1); return; }
     if (t.id === 'nowW') { state.week = currentWeekIndex(state.plan); render(); return; }
     if (d.day !== undefined) {
       if (d.gotoWeek !== undefined) { state.week = +d.gotoWeek; state.view = 'week'; }
@@ -563,6 +564,47 @@
     }
     if (t.id === 'reset') { $('resetAsk').hidden = false; return; }
     if (t.id === 'resetYes') { try { localStorage.removeItem(KEY); } catch (e) { } state = { profile: { ...DEFAULT_PROFILE }, step: 0, plan: null, log: {}, view: 'today', week: null, open: null }; render(); return; }
+  });
+
+  /* ---------- byta vecka med svep och piltangenter ---------- */
+  const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function stepWeek(dir) {
+    if (!state.plan) return false;
+    const to = state.week + dir;
+    if (to < 0 || to >= state.plan.weeks.length) {
+      // studs vid första/sista veckan
+      if (!calm()) { const h = $('hero'); h.classList.remove('bump'); void h.offsetWidth; h.classList.add('bump'); }
+      return false;
+    }
+    state.week = to;
+    state.open = null;
+    render();
+    if (!calm()) for (const el of [document.querySelector('#hero .wstrip'), document.querySelector('#main .band:last-child')]) {
+      if (!el) continue;
+      el.classList.remove('in-l', 'in-r'); void el.offsetWidth; el.classList.add(dir > 0 ? 'in-r' : 'in-l');
+    }
+    return true;
+  }
+
+  let sw = null;
+  const NO_SWIPE = '.tabs, .scroll, input, select, textarea, #timer, .tm-confirm';
+  document.addEventListener('touchstart', e => {
+    if (state.view !== 'week' || state.mode === 'wizard' || !state.plan || e.touches.length !== 1 || e.target.closest(NO_SWIPE)) { sw = null; return; }
+    sw = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() };
+  }, { passive: true });
+  document.addEventListener('touchend', e => {
+    if (!sw) return;
+    const dx = e.changedTouches[0].clientX - sw.x, dy = e.changedTouches[0].clientY - sw.y, dt = Date.now() - sw.t;
+    sw = null;
+    // tydligt sidledes, tillräckligt långt och inte en långsam scroll
+    if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.6 || dt > 800) return;
+    stepWeek(dx < 0 ? 1 : -1);
+  }, { passive: true });
+  document.addEventListener('keydown', e => {
+    if (state.view !== 'week' || state.mode === 'wizard' || !state.plan || document.getElementById('timer')) return;
+    if (e.altKey || e.ctrlKey || e.metaKey || (e.target.closest && e.target.closest('input, select, textarea'))) return;
+    if (e.key === 'ArrowRight') { e.preventDefault(); stepWeek(1); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); stepWeek(-1); }
   });
 
   /* ---------- start ---------- */

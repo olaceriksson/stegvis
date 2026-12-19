@@ -108,6 +108,16 @@ header p.lead{font-size:18px;max-width:60ch;opacity:.95}
 .up b{text-transform:capitalize}
 .up span{display:flex;align-items:center;gap:8px;font-size:15px}
 .up .dot{display:inline-block;width:8px;height:16px;border-radius:4px;flex:none}
+.swipehint{display:none;font-size:13px;opacity:.8;margin:4px 0 0;text-align:center}
+@media(hover:none) and (pointer:coarse){.swipehint{display:block}}
+#main .band:last-child{touch-action:pan-y}
+@media(prefers-reduced-motion:no-preference){
+  .in-r{animation:inR .22s ease-out}.in-l{animation:inL .22s ease-out}
+  .bump{animation:bump .25s ease-out}
+  @keyframes inR{from{transform:translateX(36px);opacity:.3}to{transform:none;opacity:1}}
+  @keyframes inL{from{transform:translateX(-36px);opacity:.3}to{transform:none;opacity:1}}
+  @keyframes bump{0%,100%{transform:none}40%{transform:translateX(8px)}70%{transform:translateX(-4px)}}
+}
 /* guide (onboarding) */
 .lanes{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin-top:4px}
 .lanes button{background:rgba(255,255,255,.18);border:0;color:#fff;padding:8px 6px;text-align:left;border-radius:6px;font-size:14px;min-height:44px}
