@@ -527,8 +527,8 @@
       state.mode = 'wizard'; state.step = 0; render(); return;
     }
     if (t.id === 'edit') { state.mode = 'wizard'; state.step = 0; render(); window.scrollTo({ top: 0 }); return; }
-    if (d.view) { state.view = d.view; state.open = null; render(); return; }
-    if (d.week !== undefined) { state.week = +d.week; state.view = 'week'; state.open = null; render(); if (!t.classList.contains('bar')) window.scrollTo({ top: $('main').offsetTop }); return; }
+    if (d.view) { state.view = d.view; state.open = null; render(); window.scrollTo({ top: 0 }); return; }
+    if (d.week !== undefined) { state.week = +d.week; state.view = 'week'; state.open = null; render(); window.scrollTo({ top: 0 }); return; }
     if (t.id === 'prevW') { state.week--; state.open = null; render(); return; }
     if (t.id === 'nextW') { state.week++; state.open = null; render(); return; }
     if (t.id === 'nowW') { state.week = currentWeekIndex(state.plan); render(); return; }
