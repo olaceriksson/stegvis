@@ -120,6 +120,16 @@ header p.lead{font-size:18px;max-width:60ch;opacity:.95}
   @keyframes inL{from{transform:translateX(-110px);opacity:0}to{transform:none;opacity:1}}
   @keyframes bump{0%,100%{transform:none}40%{transform:translateX(8px)}70%{transform:translateX(-4px)}}
 }
+/* övningsanimationer */
+.animfig{display:block;width:100%;height:auto;color:var(--ink)}
+.animfig .limb,.animfig .torso{fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round}
+.animfig .limb{stroke-width:6}.animfig .torso{stroke-width:9}
+.animfig .far{opacity:.4}
+.animfig .head{fill:currentColor}
+.animfig .floor{stroke:currentColor;stroke-width:2;opacity:.3}
+.animfig .prop{fill:currentColor;opacity:.18}
+.animfig .prop-line{stroke:currentColor;stroke-width:4;opacity:.3}
+.animfig .band{fill:none;stroke:var(--track);stroke-width:3;stroke-dasharray:4 3}
 /* guide (onboarding) */
 .lanes{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin-top:4px}
 .lanes button{background:rgba(255,255,255,.18);border:0;color:#fff;padding:8px 6px;text-align:left;border-radius:6px;font-size:14px;min-height:44px}
@@ -203,6 +213,12 @@ input:focus,select:focus{border-color:var(--lane)}
 .ex .d{font-weight:600;white-space:nowrap}
 .ex p{grid-column:1/-1;color:var(--mute);margin:0;font-size:15px}
 .ex .v{grid-column:1/-1;font-size:14px}
+.exbtn{grid-column:1/-1;justify-self:start;margin-top:6px;background:none;border:1px solid var(--line);color:var(--ink);border-radius:999px;padding:6px 14px;font:600 14px/1.2 inherit;font-family:inherit;cursor:pointer}
+.exbtn:hover{border-color:var(--track)}
+.exanim{grid-column:1/-1;max-width:340px;margin-top:6px;background:rgba(255,255,255,.04);border-radius:12px}
+.tm-anim{width:min(280px,70vw);margin:4px auto 0;color:#fff}
+.tm-anim.small{width:min(180px,45vw);opacity:.85}
+.tm-anim .animfig .band{stroke:#fff}
 .rehab{font-size:13px;font-weight:600;color:var(--track2);margin-left:6px}
 .phsel{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 16px}
 .phsel button{border:1.5px solid var(--line);background:var(--bg);border-radius:999px;padding:8px 14px;min-height:44px}
@@ -280,6 +296,7 @@ footer{color:var(--mute);font-size:14px;border-top:1px solid var(--line)}
 </footer>
 
 <script src="plan.js"></script>
+<script src="anim.js"></script>
 <script src="timer.js"></script>
 <script src="app.js"></script>
 <script>

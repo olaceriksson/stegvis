@@ -410,7 +410,8 @@
     const cur = pl.weeks[Math.min(Math.max(now, 0), pl.weeks.length - 1)].phase;
     const ph = state.strPhase && pl.strength[state.strPhase] ? state.strPhase : cur;
     const pr = pl.strength[ph];
-    const list = arr => arr.map(e => `<div class="ex"><b>${esc(e.name)}${e.rehab ? '<span class="rehab">för ditt skadeområde</span>' : ''}</b><span class="d">${esc(e.dose)}</span><p>${esc(e.how)}</p><span class="v">${esc(e.variant)}</span></div>`).join('');
+    const canAnim = id => window.StegvisAnim && StegvisAnim.has(id);
+    const list = arr => arr.map(e => `<div class="ex"><b>${esc(e.name)}${e.rehab ? '<span class="rehab">för ditt skadeområde</span>' : ''}</b><span class="d">${esc(e.dose)}</span><p>${esc(e.how)}</p><span class="v">${esc(e.variant)}</span>${canAnim(e.id) ? `<button class="exbtn" data-anim="${esc(e.id)}" aria-expanded="false">▶ Visa rörelsen</button><div class="exanim" hidden></div>` : ''}</div>`).join('');
     return `<section class="band"><div class="wrap">
       <h2>Styrka för löpare</h2>
       <p class="focus">Två pass som turas om, A och B, ca 30 minuter. Programmet ändras med faserna: först teknik och uthållighet, sedan tyngre, och till sist explosivt och mindre.</p>
@@ -552,6 +553,15 @@
     if (d.unlog) { delete state.log[d.unlog]; save(); render(); return; }
     if (d.gotoStr) { state.view = 'strength'; state.strPhase = d.gotoStr; render(); return; }
     if (d.strph) { state.strPhase = d.strph; render(); return; }
+    if (d.anim) {
+      const box = t.nextElementSibling, open = box.hidden;
+      box.hidden = !open;
+      t.setAttribute('aria-expanded', open);
+      t.textContent = open ? '✕ Dölj rörelsen' : '▶ Visa rörelsen';
+      if (open) StegvisAnim.mount(box, d.anim, { force: true, label: 'Så gör du ' + t.closest('.ex').querySelector('b').firstChild.textContent });
+      else box.textContent = '';
+      return;
+    }
     if (t.id === 'hold') {
       const base = d.holdweek !== undefined ? +d.holdweek : state.week;
       const holds = [...(state.plan.holds || []), base + 1];

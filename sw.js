@@ -2,8 +2,8 @@
    Med nät: hämtar alltid senaste versionen från servern (förbi webbläsarens HTTP-cache),
    så att nya ändringar syns vid första omladdningen. Utan nät: sparad kopia.
    Byt CACHE-namnet när listan med filer ändras. */
-const CACHE = 'stegvis-v9';
-const FILES = ['./', 'index.html', 'app.js', 'plan.js', 'timer.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
+const CACHE = 'stegvis-v10';
+const FILES = ['./', 'index.html', 'app.js', 'plan.js', 'timer.js', 'anim.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
   // cache: 'reload' så att installationen inte sparar gamla filer från HTTP-cachen

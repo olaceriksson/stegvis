@@ -14,7 +14,7 @@
     hard: { name: 'Fart', bg: '#c8432b' }, work: { name: 'Styrka', bg: '#6b44b8' }, hold: { name: 'Håll', bg: '#6b44b8' }
   };
 
-  let prefs = { voice: true, beep: true };
+  let prefs = { voice: true, beep: true, anim: true };
   try { Object.assign(prefs, JSON.parse(localStorage.getItem(PREF)) || {}); } catch (e) { }
 
   let t = null;      // aktiv timer
@@ -156,11 +156,18 @@
   function prefsHtml() {
     return `<div class="tm-prefs">
       <button class="tm-chip ${prefs.voice ? 'on' : ''}" data-t="voice" aria-pressed="${prefs.voice}">Röst</button>
-      <button class="tm-chip ${prefs.beep ? 'on' : ''}" data-t="beep" aria-pressed="${prefs.beep}">Pip</button></div>`;
+      <button class="tm-chip ${prefs.beep ? 'on' : ''}" data-t="beep" aria-pressed="${prefs.beep}">Pip</button>
+      ${window.StegvisAnim && t && t.segs.some(x => x.ex) ? `<button class="tm-chip ${prefs.anim ? 'on' : ''}" data-t="anim" aria-pressed="${prefs.anim}">Rörelse</button>` : ''}</div>`;
   }
+
+  const showAnim = s => prefs.anim && s.ex && window.StegvisAnim && StegvisAnim.has(s.ex);
 
   function render() {
     if (!t || !root) return;
+    try { draw(); } finally { if (root) root.querySelectorAll('.tm-anim[data-ex]').forEach(el => StegvisAnim.mount(el, el.dataset.ex, { label: 'Så gör du ' + el.closest('.tm-main').querySelector('.tm-label').textContent })); }
+  }
+
+  function draw() {
     document.body.style.overflow = 'hidden';
     if (t.phase === 'intro') {
       const tot = total();
@@ -200,9 +207,10 @@
       <div class="tm-main" aria-live="polite">
         <p class="tm-kind">${esc([KIND[s.kind].name === s.label ? '' : KIND[s.kind].name, t.paused ? 'Pausad' : ''].filter(Boolean).join(' · ')) || '&nbsp;'}</p>
         <h2 class="tm-label">${esc(s.label)}</h2>
+        ${showAnim(s) && s.kind !== 'rest' ? `<div class="tm-anim" data-ex="${esc(s.ex)}"></div>` : ''}
         ${s.kind === 'work'
           ? `<p class="tm-reps">${esc((s.note.split('·')[1] || '').trim())}</p><p class="tm-note">${esc(s.note.split('·')[0])}</p>${s.how ? `<p class="tm-how">${esc(s.how)}</p>` : ''}`
-          : `<p class="tm-clock" id="tm-clock">${fmt(s.sec - elapsed() / 1000)}</p><div class="tm-seg" aria-hidden="true"><i id="tm-seg"></i></div><p class="tm-note">${esc(s.note)}</p>`}
+          : `<p class="tm-clock" id="tm-clock">${fmt(s.sec - elapsed() / 1000)}</p><div class="tm-seg" aria-hidden="true"><i id="tm-seg"></i></div><p class="tm-note">${esc(s.note)}</p>${showAnim(s) && s.kind === 'rest' ? `<div class="tm-anim small" data-ex="${esc(s.ex)}"></div>` : ''}`}
       </div>
       <p class="tm-next">${nx && /^Nästa/.test(s.note) ? '' : nx ? `Sedan: <b>${esc(nx.label)}</b> ${nx.sec ? fmt(nx.sec) : ''}` : 'Sista delen!'}</p>
       <div class="tm-ctl">
@@ -259,9 +267,10 @@
     const b = e.target.closest('[data-t]');
     if (!b || !t) return;
     const a = b.dataset.t;
-    if (a === 'voice' || a === 'beep') {
+    if (a === 'voice' || a === 'beep' || a === 'anim') {
       prefs[a] = !prefs[a];
       try { localStorage.setItem(PREF, JSON.stringify(prefs)); } catch (er) { }
+      if (a === 'anim') { render(); return; }
       b.classList.toggle('on', prefs[a]); b.setAttribute('aria-pressed', prefs[a]);
       return;
     }

@@ -817,7 +817,17 @@
         if (ei < list.length - 1) add('Vila', 'rest', 60, `Nästa övning: ${list[ei + 1].name}`);
       });
       add('Rörlighet', 'cool', 300, 'Vader, höftböjare och säte');
-      out.forEach(x => { if (x.kind === 'work') { const ex = list.find(e => x.label === e.name); if (ex) x.how = ex.how; } });
+      const byName = name => list.find(e => name === e.name || name.startsWith(e.name + ' – '));
+      out.forEach(x => {
+        if (x.kind === 'work' || x.kind === 'hold') {
+          const ex = byName(x.label);
+          if (ex) { x.ex = ex.id; if (x.kind === 'work') x.how = ex.how; }
+        } else if (x.kind === 'rest') {
+          const m = x.note.match(/^Nästa(?: övning)?: (.+)$/);
+          const ex = m && byName(m[1]);
+          if (ex) x.ex = ex.id;
+        }
+      });
     }
     return out.filter(x => x.sec > 0 || x.kind === 'work');
   }
