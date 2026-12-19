@@ -182,9 +182,6 @@
     const now = currentWeekIndex(pl);
     const start = S.parseDate(w.date);
     const todayKey = S.dateKey(new Date());
-    const runs = w.sessions.filter(s => RUN_TYPES.includes(s.type));
-    const strength = w.sessions.filter(s => s.type === 'strength').length;
-    const longest = Math.max(0, ...runs.map(s => s.minutes));
     const maxMin = Math.max(30, ...S.DAYS.map((d, k) => w.sessions.filter(s => s.day === k).reduce((a, s) => a + (s.minutes || 40), 0)));
     const tags = [S.PHASES[w.phase].name];
     if (w.kind === 'deload') tags.push('lättare vecka');
@@ -212,12 +209,6 @@
       </div>
       <div class="wstrip">${days}</div>
       <p class="wkey"><span><i class="wb-easy"></i>Lugnt</span><span><i class="wb-quality"></i>Fart</span><span><i class="wb-strength"></i>Styrka</span>${w.sessions.some(s => s.type === 'cross') ? '<span><i class="wb-cross"></i>Valfritt</span>' : ''}<span>Siffran = minuter</span></p>
-      <div class="figs">
-        <div><b>${runs.length}</b><span>${w.phase === 'walkrun' ? 'gång–löp-pass' : 'löppass'}</span></div>
-        <div><b>${w.phase === 'walkrun' ? w.runMin : w.volume} min</b><span>löpning totalt</span></div>
-        <div><b>${longest} min</b><span>längsta passet</span></div>
-        <div><b>${strength}</b><span>styrkepass</span></div>
-      </div>
       <div class="ribbon" aria-label="Alla veckor">${ribbon}</div>
       <p class="swipehint">Svep åt sidan för att byta vecka</p>`;
   }
@@ -580,7 +571,7 @@
   const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const SLIDE_OUT = 170;   // ms – gamla veckan glider ut
   let sliding = false;
-  const slideEls = () => [...document.querySelectorAll('#hero .wtop, #hero .wstrip, #hero .wkey, #hero .figs, #main .band:last-child')];
+  const slideEls = () => [...document.querySelectorAll('#hero .wtop, #hero .wstrip, #hero .wkey, #main .band:last-child')];
 
   function stepWeek(dir) {
     if (!state.plan || sliding) return false;
