@@ -283,7 +283,12 @@ footer{color:var(--mute);font-size:14px;border-top:1px solid var(--line)}
 <script>
 /* Offlinestöd när appen körs på en egen webbadress (inte i Claude) */
 if ('serviceWorker' in navigator && !/claude|anthropic/.test(location.hostname)) {
-  try { navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) {}
+  try {
+    // updateViaCache: 'none' = leta alltid efter ny sw.js, utan webbläsarens cache
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' })
+      .then(reg => { reg.update(); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update(); }); })
+      .catch(() => {});
+  } catch (e) {}
 }
 </script>
 </body>

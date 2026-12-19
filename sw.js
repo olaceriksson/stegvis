@@ -1,23 +1,41 @@
-/* Stegvis – offlinestöd. Byt CACHE-namnet när filerna ändras. */
-const CACHE = 'stegvis-v8';
+/* Stegvis – offlinestöd.
+   Med nät: hämtar alltid senaste versionen från servern (förbi webbläsarens HTTP-cache),
+   så att nya ändringar syns vid första omladdningen. Utan nät: sparad kopia.
+   Byt CACHE-namnet när listan med filer ändras. */
+const CACHE = 'stegvis-v9';
 const FILES = ['./', 'index.html', 'app.js', 'plan.js', 'timer.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
+  // cache: 'reload' så att installationen inte sparar gamla filer från HTTP-cachen
+  e.waitUntil(
+    caches.open(CACHE)
+      .then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' }))))
+      .then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(
+    caches.keys()
+      .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+      .then(() => self.clients.claim())
+  );
 });
 
-// Nätet först (så uppdateringar syns direkt), cache som reserv offline.
 self.addEventListener('fetch', e => {
-  if (e.request.method !== 'GET') return;
-  const url = new URL(e.request.url);
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
   if (url.origin !== location.origin) return;
   e.respondWith(
-    fetch(e.request)
-      .then(res => { const copy = res.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); return res; })
-      .catch(() => caches.match(e.request).then(r => r || caches.match('./')))
+    // 'no-cache' = fråga alltid servern; oförändrade filer ger ett snabbt 304-svar
+    fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' })
+      .then(res => {
+        if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
+        return res;
+      })
+      .catch(() => caches.match(req, { ignoreSearch: true })
+        .then(r => r || (req.mode === 'navigate' ? caches.match('./') : undefined))
+        .then(r => r || Response.error()))
   );
 });
