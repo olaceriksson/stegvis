@@ -123,6 +123,8 @@
 
   function renderWizard() {
     $('hero').hidden = false;
+    const foot = document.querySelector('footer');
+    if (foot) foot.hidden = false;
     $('newPlan').hidden = !state.plan;
     $('newPlan').textContent = 'Tillbaka till planen';
     $('lanes').hidden = false;
@@ -348,12 +350,6 @@
     }
     const y = !state.dayOff && t.yesterday && t.yesterday.list.filter(s => !state.log[s.id] && !s.optional && s.type !== 'race');
     if (y && y.length) parts.push(`<h2 style="margin-top:28px">Igår – inte loggat</h2><p class="focus">Logga gårdagens pass så kan appen säga till om du behöver hålla igen. Har du missat det: ta inte igen det, kör vidare enligt planen.</p><div class="tlist">${y.map(s => sessionHtml(s)).join('')}</div>`);
-    if (t.next && t.mode !== 'before') {
-      const rest = [];
-      const from = t.today;
-      for (let n = 1; n <= 6; n++) { const d = S.addDays(from, n); const r = sessionsOn(d); if (!r.w) break; if (r.list.length) rest.push({ d, list: r.list }); }
-      if (rest.length) parts.push(`<h2 style="margin-top:${parts.length ? 28 : 0}px">${state.dayOff ? 'Dagarna efter' : 'Kommande dagar'}</h2><div class="upnext">${rest.map(r => `<button class="up" data-goto-week="${sessionsOn(r.d).w.index}" data-day="${sessionsOn(r.d).k}"><b>${esc(r.d.toLocaleDateString('sv-SE', { weekday: 'short', day: 'numeric' }))}</b>${r.list.map(s => `<span><i class="dot t-${s.type}"></i>${esc(s.title)}</span>`).join('')}</button>`).join('')}</div>`);
-    }
     if (!stop && !parts.length) return '';
     return `<section class="band"><div class="wrap">${stop}${parts.join('')}</div></section>`;
   }
@@ -523,6 +519,8 @@
     $('hero').innerHTML = state.view === 'week' ? heroWeek() : state.view === 'today' ? heroToday() : state.view === 'session' ? heroSession() : heroPlan();
     $('hero').hidden = false;
     $('lanes').hidden = true;
+    const foot = document.querySelector('footer');
+    if (foot) foot.hidden = state.view === 'today';
     $('newPlan').hidden = false;
     $('newPlan').textContent = 'Ändra svaren';
     const tabs = [['today', 'Idag'], ['week', 'Vecka'], ['overview', 'Översikt'], ['strength', 'Styrka'], ['profile', 'Profil']];
