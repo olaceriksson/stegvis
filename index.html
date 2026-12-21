@@ -60,6 +60,12 @@ header p.lead{font-size:18px;max-width:60ch;opacity:.95}
 .bar.now i{background:var(--sun)}
 .bar.sel i{outline:2px solid var(--sun);outline-offset:2px}
 .bar:hover i{opacity:.8}
+.barlab{display:flex;gap:3px;margin-top:6px;text-align:center;line-height:1.15}
+.barlab>span{flex:1;min-width:6px;overflow:hidden}
+.barlab b{display:block;font-size:13px;font-weight:600}
+.barlab small{display:block;font-size:11px;opacity:.8;white-space:nowrap}
+.barlab .now b{color:var(--sun)}
+@media(max-width:560px){.barlab .vw{display:none}.barlab b{font-size:11px}.barlab small{font-size:9px;letter-spacing:-.02em}.barlab.many small{writing-mode:vertical-rl;transform:rotate(180deg);margin:2px auto 0;letter-spacing:0}}
 .phrow{display:flex;gap:3px;margin-top:6px;font-size:13px}
 .phrow span{border-top:2px solid rgba(255,255,255,.75);padding-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;margin-top:8px;opacity:.95}
