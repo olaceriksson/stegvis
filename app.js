@@ -154,8 +154,6 @@
     const sel = state.week;
     const title = pl.goal.race ? `${pl.goal.label} på ${pl.weeks.length} veckor` : `${pl.goal.label} – ${pl.weeks.length} veckor`;
     const end = S.addDays(S.parseDate(pl.start), pl.weeks.length * 7 - 1);
-    const sessions = pl.weeks[Math.min(Math.max(now, 0), pl.weeks.length - 1)].sessions;
-    const runs = sessions.filter(s => ['easy', 'long', 'quality', 'walkrun', 'race'].includes(s.type)).length;
     // andel av veckans pass (i minuter) som är loggade som genomförda
     const doneShare = w => {
       const ss = w.sessions.filter(s => !s.optional);
@@ -167,12 +165,6 @@
     const phaseRow = pl.phases.map(ph => `<span style="flex:${ph.weeks}" title="${esc(ph.name)}">${esc(ph.name)}</span>`).join('');
     return `<h1>${esc(title)}</h1>
       <p class="lead">${esc(pl.levelLabel)} · start ${fmtDate(S.parseDate(pl.start))}, klar ${fmtDate(end)}${pl.goal.raceDate ? ' (loppdag)' : ''}</p>
-      <div class="figs">
-        <div><b>${runs}</b><span>löppass i veckan nu</span></div>
-        <div><b>${pl.strengthPerWeek}</b><span>styrkepass i veckan</span></div>
-        <div><b>${String(Math.round(pl.peak / 60 * 10) / 10).replace('.', ',')} h</b><span>mest löpning en vecka</span></div>
-        <div><b>var ${pl.deloadEvery}:e</b><span>vecka lättare</span></div>
-      </div>
       <div class="chart" aria-label="Löpminuter per vecka">
         <div class="bars">${pl.weeks.map(w => `<button class="bar ${w.phase === 'walkrun' ? 'walkrun' : ''} ${w.kind} ${w.index === now ? 'now' : ''} ${w.index === sel ? 'sel' : ''}" data-week="${w.index}" title="Vecka ${w.index + 1}: ${w.volume} min" aria-label="Vecka ${w.index + 1}, ${w.volume} minuter${doneShare(w) ? `, ${Math.round(doneShare(w) * 100)} % genomfört` : ''}"><i style="height:${Math.max(4, w.volume / max * 100)}%">${doneShare(w) ? `<b class="dn" style="height:${Math.round(doneShare(w) * 100)}%"></b>` : ''}</i></button>`).join('')}</div>
         <div class="phrow">${phaseRow}</div>
