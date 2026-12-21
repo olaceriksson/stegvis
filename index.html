@@ -76,7 +76,11 @@ header p.lead{font-size:18px;max-width:60ch;opacity:.95}
 .wtop .of{opacity:.6}
 .wtop .lead{margin:6px 0 0}
 .wnav{display:flex;gap:6px}
+.dtop{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0 0 6px}
+.dtop .lead{margin:0}
 .wnav .ghost{min-width:48px;font-size:18px;font-weight:600}
+.wnav{flex-shrink:0}.wnav .ghost{flex-shrink:0}#nowD,#nowW{font-size:15px;padding:8px 14px}
+@media(max-width:560px){.dtop .wnav .ghost{min-width:40px;min-height:40px;padding:6px 10px}.dtop #nowD{padding:6px 12px}}
 .ghost:disabled{opacity:.35;cursor:default}
 .wstrip{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-top:20px}
 .wd{background:rgba(0,0,0,.08);border:0;border-radius:10px;padding:6px 4px 8px;color:#fff;display:flex;flex-direction:column;gap:6px;text-align:left;min-height:44px}

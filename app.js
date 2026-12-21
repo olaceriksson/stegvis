@@ -263,9 +263,30 @@
     return null;
   }
 
+  // dagens datum, eller den dag man har bläddrat fram till (state.dayOff dagar från idag)
+  const realToday = () => S.parseDate(S.dateKey(new Date()));
+  function dayRange() {
+    const pl = state.plan, now = realToday(), start = S.parseDate(pl.start);
+    const first = now < start ? 0 : Math.round((start - now) / 864e5);
+    const last = Math.round((S.addDays(start, pl.weeks.length * 7 - 1) - now) / 864e5);
+    return [Math.min(0, first), Math.max(0, last)];
+  }
+  function dayLabel(off, d) {
+    const w = esc(WEEKDAY(d));
+    return off === 0 ? `Idag · ${w}` : off === -1 ? `Igår · ${w}` : off === 1 ? `I morgon · ${w}` : w.charAt(0).toUpperCase() + w.slice(1);
+  }
+  function stepDay(dir) {
+    const [lo, hi] = dayRange();
+    const to = (state.dayOff || 0) + dir;
+    if (to < lo || to > hi) { if (!calm()) { const h = $('hero'); h.classList.remove('bump'); void h.offsetWidth; h.classList.add('bump'); } return; }
+    state.dayOff = to;
+    render();
+    if (!calm()) [...$('hero').children, ...$('main').querySelectorAll('.band:not(.tabs)')].forEach(el => el.classList.add(dir > 0 ? 'in-r' : 'in-l'));
+  }
+
   function todayInfo() {
     const pl = state.plan;
-    const today = S.parseDate(S.dateKey(new Date()));
+    const today = S.addDays(realToday(), state.dayOff || 0);
     const start = S.parseDate(pl.start);
     const end = S.addDays(start, pl.weeks.length * 7 - 1);
     if (today < start) return { mode: 'before', today, start, next: nextAfter(S.addDays(start, -1)) };
@@ -274,12 +295,15 @@
     return { mode: r.list.length ? 'train' : 'rest', today, ...r, next: nextAfter(today), yesterday: sessionsOn(S.addDays(today, -1)) };
   }
 
-  const whenText = n => n === 1 ? 'i morgon' : n === 2 ? 'i övermorgon' : `om ${n} dagar`;
+  const whenText = n => state.dayOff ? (n === 1 ? 'dagen efter' : `${n} dagar senare`) : n === 1 ? 'i morgon' : n === 2 ? 'i övermorgon' : `om ${n} dagar`;
 
   function heroToday() {
     const pl = state.plan;
     const t = todayInfo();
-    const head = `<p class="lead" style="margin:0 0 6px">Idag · ${esc(WEEKDAY(t.today))}</p>`;
+    const off = state.dayOff || 0;
+    const [lo, hi] = dayRange();
+    const head = `<div class="dtop"><p class="lead">${dayLabel(off, t.today)}</p>
+      <div class="wnav"><button class="ghost" id="prevD" ${off <= lo ? 'disabled' : ''} aria-label="Föregående dag">‹</button>${off !== 0 ? '<button class="ghost" id="nowD">Idag</button>' : ''}<button class="ghost" id="nextD" ${off >= hi ? 'disabled' : ''} aria-label="Nästa dag">›</button></div></div>`;
     if (t.mode === 'before') {
       return `${head}<h1>Planen börjar ${esc(WEEKDAY(t.start))}</h1>
         <p class="lead">Fram till dess: håll igång lugnt som vanligt, eller vila. Första passet är ${t.next ? `<b>${esc(t.next.s.title)}</b>` : 'snart här'}.</p>
@@ -303,7 +327,7 @@
       <div class="figs two">
         <div><b>${main.minutes ? main.minutes + ' min' : 'Lopp'}</b><span>${esc(TYPE_LABEL[main.type])}</span></div>
         <div><b>${esc(wk.split(' · ')[0])}</b><span>${esc(wk.split(' · ').slice(1).join(' · '))}</span></div>
-        ${extra.length ? `<div><b>+ ${esc(extra.map(s => s.title).join(', '))}</b><span>också idag</span></div>` : ''}
+        ${extra.length ? `<div><b>+ ${esc(extra.map(s => s.title).join(', '))}</b><span>${off === 0 ? 'också idag' : 'samma dag'}</span></div>` : ''}
       </div>
       <div class="tnext">${l ? `<p class="tdone">${l.done ? '✓ Klart och loggat' : 'Markerat som överhoppat'}</p>` : main.type === 'race' ? '' : `<button class="tbig" data-timer="${main.id}">Starta passet</button>`}
         ${extra.filter(s => !state.log[s.id]).map(s => `<button class="ghost" data-timer="${s.id}">Starta ${esc(s.title)}</button>`).join('')}</div>`;
@@ -319,16 +343,16 @@
       if (a) parts.push(`<div class="alert ${a.level}"><b>${esc(a.title)}</b>${esc(a.text)}${a.action === 'hold' && t.w.index < pl.weeks.length - 1 && !pl.holds.includes(t.w.index + 1) ? `<div style="margin-top:10px"><button class="btn small" id="hold" data-holdweek="${t.w.index}">Lägg in en vecka på samma nivå</button></div>` : ''}</div>`);
     }
     if (t.mode === 'train') {
-      parts.push(`<h2>Dagens pass</h2><div class="tlist">${t.list.map(s => sessionHtml(s, true)).join('')}</div>`);
+      parts.push(`<h2>${state.dayOff ? 'Pass den här dagen' : 'Dagens pass'}</h2><div class="tlist">${t.list.map(s => sessionHtml(s, true)).join('')}</div>`);
       if (t.list.some(s => ['quality', 'race', 'long'].includes(s.type))) parts.push(`<h3 style="margin-top:20px">Uppvärmning före fartpass</h3><ol class="focus">${pl.warmup.map(x => `<li>${esc(x)}</li>`).join('')}</ol>`);
     }
-    const y = t.yesterday && t.yesterday.list.filter(s => !state.log[s.id] && !s.optional && s.type !== 'race');
+    const y = !state.dayOff && t.yesterday && t.yesterday.list.filter(s => !state.log[s.id] && !s.optional && s.type !== 'race');
     if (y && y.length) parts.push(`<h2 style="margin-top:28px">Igår – inte loggat</h2><p class="focus">Logga gårdagens pass så kan appen säga till om du behöver hålla igen. Har du missat det: ta inte igen det, kör vidare enligt planen.</p><div class="tlist">${y.map(s => sessionHtml(s)).join('')}</div>`);
     if (t.next && t.mode !== 'before') {
       const rest = [];
       const from = t.today;
       for (let n = 1; n <= 6; n++) { const d = S.addDays(from, n); const r = sessionsOn(d); if (!r.w) break; if (r.list.length) rest.push({ d, list: r.list }); }
-      if (rest.length) parts.push(`<h2 style="margin-top:${parts.length ? 28 : 0}px">Kommande dagar</h2><div class="upnext">${rest.map(r => `<button class="up" data-goto-week="${sessionsOn(r.d).w.index}" data-day="${sessionsOn(r.d).k}"><b>${esc(r.d.toLocaleDateString('sv-SE', { weekday: 'short', day: 'numeric' }))}</b>${r.list.map(s => `<span><i class="dot t-${s.type}"></i>${esc(s.title)}</span>`).join('')}</button>`).join('')}</div>`);
+      if (rest.length) parts.push(`<h2 style="margin-top:${parts.length ? 28 : 0}px">${state.dayOff ? 'Dagarna efter' : 'Kommande dagar'}</h2><div class="upnext">${rest.map(r => `<button class="up" data-goto-week="${sessionsOn(r.d).w.index}" data-day="${sessionsOn(r.d).k}"><b>${esc(r.d.toLocaleDateString('sv-SE', { weekday: 'short', day: 'numeric' }))}</b>${r.list.map(s => `<span><i class="dot t-${s.type}"></i>${esc(s.title)}</span>`).join('')}</button>`).join('')}</div>`);
     }
     if (!stop && !parts.length) return '';
     return `<section class="band"><div class="wrap">${stop}${parts.join('')}</div></section>`;
@@ -576,7 +600,10 @@
       state.mode = 'wizard'; state.step = 0; render(); return;
     }
     if (t.id === 'edit') { state.mode = 'wizard'; state.step = 0; render(); window.scrollTo({ top: 0 }); return; }
-    if (d.view) { state.view = d.view; state.open = null; render(); window.scrollTo({ top: 0 }); return; }
+    if (t.id === 'prevD') { stepDay(-1); return; }
+    if (t.id === 'nextD') { stepDay(1); return; }
+    if (t.id === 'nowD') { state.dayOff = 0; render(); return; }
+    if (d.view) { if (d.view === 'today') state.dayOff = 0; state.view = d.view; state.open = null; render(); window.scrollTo({ top: 0 }); return; }
     if (d.week !== undefined) { state.week = +d.week; state.view = 'week'; state.open = null; render(); window.scrollTo({ top: 0 }); return; }
     if (t.id === 'prevW') { stepWeek(-1); return; }
     if (t.id === 'nextW') { stepWeek(1); return; }
@@ -655,7 +682,7 @@
   let sw = null;
   const NO_SWIPE = '.tabs, .scroll, input, select, textarea, #timer, .tm-confirm';
   document.addEventListener('touchstart', e => {
-    if (state.view !== 'week' || state.mode === 'wizard' || !state.plan || e.touches.length !== 1 || e.target.closest(NO_SWIPE)) { sw = null; return; }
+    if ((state.view !== 'week' && state.view !== 'today') || state.mode === 'wizard' || !state.plan || e.touches.length !== 1 || e.target.closest(NO_SWIPE)) { sw = null; return; }
     sw = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() };
   }, { passive: true });
   document.addEventListener('touchend', e => {
@@ -664,7 +691,7 @@
     sw = null;
     // tydligt sidledes, tillräckligt långt och inte en långsam scroll
     if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.6 || dt > 800) return;
-    stepWeek(dx < 0 ? 1 : -1);
+    if (state.view === 'today') stepDay(dx < 0 ? 1 : -1); else stepWeek(dx < 0 ? 1 : -1);
   }, { passive: true });
   // en omladdning börjar alltid utan gammalt passläge i historiken
   try { if (history.state && history.state.sess) history.replaceState(null, ''); } catch (e) { }
@@ -677,10 +704,11 @@
   });
 
   document.addEventListener('keydown', e => {
-    if (state.view !== 'week' || state.mode === 'wizard' || !state.plan || document.getElementById('timer')) return;
+    if ((state.view !== 'week' && state.view !== 'today') || state.mode === 'wizard' || !state.plan || document.getElementById('timer')) return;
     if (e.altKey || e.ctrlKey || e.metaKey || (e.target.closest && e.target.closest('input, select, textarea'))) return;
-    if (e.key === 'ArrowRight') { e.preventDefault(); stepWeek(1); }
-    else if (e.key === 'ArrowLeft') { e.preventDefault(); stepWeek(-1); }
+    const step = state.view === 'today' ? stepDay : stepWeek;
+    if (e.key === 'ArrowRight') { e.preventDefault(); step(1); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); step(-1); }
   });
 
   /* ---------- start ---------- */
