@@ -464,8 +464,7 @@
       return `<section class="band"><div class="wrap">
       <button class="backlink" data-back="1">‹ ${esc(back)}</button>
       <h2 style="margin-top:8px">Övningarna – program ${esc(s.program || 'A')}</h2>
-      <p class="focus">${esc(pr.dose.sets)} × ${esc(pr.dose.reps)}. ${esc(pr.dose.tempo)}</p>
-      ${tmr ? `<div style="margin:14px 0 18px">${tmr}</div>` : ''}
+      ${tmr ? `<div style="margin:16px 0 18px">${tmr}</div>` : ''}
       <div class="exl">
         <div class="ex sx"><b><span class="n">1</span>${esc(warm.name)}</b><span class="d">${warm.dose}</span><p>${esc(warm.how)}</p></div>
         ${exList(prog, 2)}
