@@ -138,6 +138,8 @@ header p.lead{font-size:18px;max-width:60ch;opacity:.95}
 .lanes button b{display:block;font:700 20px/1 "Barlow Condensed",sans-serif}
 .lanes button.on{background:#fff;color:var(--track2)}
 .lanes button.done{background:rgba(255,255,255,.35)}
+.lanes button{cursor:pointer}.lanes button:not(.on):hover{background:rgba(255,255,255,.3)}
+.lanes button.miss b::after{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--sun);margin-left:6px;vertical-align:4px}
 form.step{max-width:760px;margin:0 auto}
 fieldset{border:0;margin:0 0 26px;padding:0}
 legend{font:700 22px/1.1 "Barlow Condensed",sans-serif;margin-bottom:8px;padding:0}

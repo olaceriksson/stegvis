@@ -126,7 +126,7 @@
     $('newPlan').hidden = !state.plan;
     $('newPlan').textContent = 'Tillbaka till planen';
     $('lanes').hidden = false;
-    $('lanes').innerHTML = STEPS.map((s, i) => `<button type="button" data-step="${i}" class="${i === state.step ? 'on' : i < state.step ? 'done' : ''}" aria-current="${i === state.step ? 'step' : 'false'}"><b>${s.title}</b><span>${s.sub}</span></button>`).join('');
+    $('lanes').innerHTML = STEPS.map((s, i) => `<button type="button" data-step="${i}" class="${i === state.step ? 'on' : i < state.step ? 'done' : ''} ${i !== state.step && i < state.step && stepError(i) ? 'miss' : ''}" ${i !== state.step && i < state.step && stepError(i) ? 'title="Inte klart än"' : ''} aria-current="${i === state.step ? 'step' : 'false'}"><b>${s.title}</b><span>${s.sub}</span></button>`).join('');
     const last = state.step === STEPS.length - 1;
     $('main').innerHTML = `<section class="band"><form class="step" id="wizard" novalidate>
       <h2 style="margin-bottom:18px">${STEPS[state.step].title}: ${STEPS[state.step].sub.toLowerCase()}</h2>
@@ -549,10 +549,11 @@
     if (e.target.id !== 'wizard') return;
     e.preventDefault();
     readForm();
-    const err = stepError(state.step);
-    if (err) { $('err').textContent = err; $('err').hidden = false; return; }
-    if (state.step < STEPS.length - 1) { state.step++; save(); render(); $('main').scrollIntoView({ block: 'start' }); }
-    else makePlan();
+    // man får gå fritt mellan stegen – allt kontrolleras först när planen skapas
+    if (state.step < STEPS.length - 1) { state.step++; save(); render(); $('main').scrollIntoView({ block: 'start' }); return; }
+    const miss = STEPS.findIndex((s, i) => stepError(i));
+    if (miss >= 0) { state.step = miss; save(); render(); $('err').textContent = stepError(miss); $('err').hidden = false; $('main').scrollIntoView({ block: 'start' }); return; }
+    makePlan();
   });
 
   document.addEventListener('change', e => {
@@ -575,9 +576,7 @@
     if (t.id === 'back') { readForm(); state.step--; render(); return; }
     if (d.step !== undefined && $('wizard')) {
       readForm();
-      const to = +d.step;
-      for (let i = state.step; i < to; i++) if (stepError(i)) { state.step = i; render(); $('err').textContent = stepError(i); $('err').hidden = false; return; }
-      state.step = to; render(); return;
+      state.step = +d.step; save(); render(); return;
     }
     if (t.id === 'newPlan') {
       if (state.mode === 'wizard' && state.plan) { state.mode = 'app'; render(); return; }
