@@ -176,6 +176,12 @@
   }
 
   const RUN_TYPES = ['easy', 'long', 'quality', 'walkrun', 'race'];
+  // små ikoner: springande person för löppass, spänd arm för styrka
+  const ICON = {
+    run: '<svg class="wic" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="15.5" cy="3.8" r="2.2" fill="currentColor" stroke="none"/><path d="M14 7.5 10.5 13.5M13.6 8.2 9.2 9.4 7 12M13.6 8.2l2.6 3 3-.6M10.5 13.5l3.6 2.6-1.4 5M10.5 13.5 8.4 17.2 4.6 17.6"/></svg>',
+    arm: '<svg class="wic" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M1.8 21H18C20.5 21 21.6 19.2 21.2 17L20.4 8.4C21.2 6.8 21.1 4.3 19.2 3.1C17.6 2.1 15.1 2.4 14.3 4.1C13.7 5.4 14 7 14.9 8.1L15.3 12.6C14.6 13.4 13.6 13.4 13.2 12.6C11.8 7.4 5 6.2 2.6 11.6L1.8 14.4Z"/></svg>'
+  };
+  const iconFor = s => RUN_TYPES.includes(s.type) ? ICON.run : s.type === 'strength' ? ICON.arm : '';
   const SHORT = s => ({ easy: 'Lugnt', long: 'Långpass', quality: s.title.split(' ')[0], walkrun: s.wr && s.wr[1] ? 'Gång–löp' : 'Löpning', strength: s.title, cross: 'Valfritt', race: 'Lopp' }[s.type] || s.title);
 
   function heroWeek() {
@@ -198,7 +204,7 @@
       const blocks = ss.map(s => {
         const l = state.log[s.id];
         const h = Math.max(16, (s.minutes || 40) / maxMin * 100);
-        return `<span class="wb wb-${s.type} ${l ? (l.done ? 'did' : 'skip') : ''}" style="height:${h}%"><strong class="mm">${s.type === 'race' ? 'Lopp' : (s.minutes || '') + (l && l.done ? '✓' : '')}</strong><em>${esc(SHORT(s))}</em><small>${s.minutes ? s.minutes + ' min' : ''}${l && l.done ? ' ✓' : ''}</small></span>`;
+        return `<span class="wb wb-${s.type} ${l ? (l.done ? 'did' : 'skip') : ''}" style="height:${h}%">${iconFor(s)}<strong class="mm">${s.type === 'race' ? 'Lopp' : (s.minutes || '') + (l && l.done ? '✓' : '')}</strong><em>${esc(SHORT(s))}</em><small>${s.minutes ? s.minutes + ' min' : ''}${l && l.done ? ' ✓' : ''}</small></span>`;
       }).join('');
       return `<button class="wd ${today ? 'today' : ''} ${ss.length ? '' : 'restday'}" data-day="${k}" aria-label="${S.DAYS[k]} ${fmtDate(dt)}: ${ss.length ? esc(ss.map(s => s.title).join(', ')) : 'vila'}">
         <span class="wcol">${blocks || '<span class="wrest">Vila</span>'}</span>
