@@ -752,7 +752,7 @@
     days.forEach((d, i) => w.sessions.push({
       day: d, type: 'strength', title: `Styrka ${i % 2 ? 'B' : 'A'}`, program: i % 2 ? 'B' : 'A', phase: phaseKey,
       minutes: phaseKey === 'taper' ? 15 : 30, intensity: 'Kontrollerat. Lämna 1–3 repetitioner i reserv.',
-      steps: ['5 min uppvärmning: hopprep, rask promenad eller cykel', `Program ${i % 2 ? 'B' : 'A'} – se fliken Styrka`, '5 min rörlighet: vader, höftböjare, säte']
+      steps: ['5 min uppvärmning: hopprep, rask promenad eller cykel', `Program ${i % 2 ? 'B' : 'A'} – se övningslistan`, '5 min rörlighet: vader, höftböjare, säte']
     }));
   }
 

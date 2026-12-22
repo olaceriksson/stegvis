@@ -503,25 +503,6 @@
     window.scrollTo({ top: 0 });
   }
 
-  function viewStrength() {
-    const pl = state.plan;
-    const keys = pl.phases.map(p => p.key).filter((k, i, a) => a.indexOf(k) === i);
-    const now = currentWeekIndex(pl);
-    const cur = pl.weeks[Math.min(Math.max(now, 0), pl.weeks.length - 1)].phase;
-    const ph = state.strPhase && pl.strength[state.strPhase] ? state.strPhase : cur;
-    const pr = pl.strength[ph];
-    const list = exList;
-    return `<section class="band"><div class="wrap">
-      <h2>Styrka för löpare</h2>
-      <p class="focus">Två pass som turas om, A och B, ca 30 minuter. Programmet ändras med faserna: först teknik och uthållighet, sedan tyngre, och till sist explosivt och mindre.</p>
-      <div class="phsel">${keys.map(k => `<button data-strph="${k}" class="${k === ph ? 'on' : ''}">${esc(S.PHASES[k].name)}</button>`).join('')}</div>
-      <div class="alert"><b>${esc(pr.dose.sets)} × ${esc(pr.dose.reps)}</b>${esc(pr.dose.tempo)}</div>
-      ${pr.notes.length ? pr.notes.map(n => `<div class="alert warn"><b>${esc(n.area)}</b>${esc(n.note)}</div>`).join('') : ''}
-      <div class="cols"><div><h3>Program A</h3>${list(pr.A)}</div><div><h3>Program B</h3>${list(pr.B)}</div></div>
-      ${state.plan.strengthPerWeek === 0 ? '<p class="alert warn">Du har valt bort styrka. Ändra under Profil om du vill lägga in den i veckorna.</p>' : ''}
-    </div></section>`;
-  }
-
   function viewProfile() {
     const p = state.profile;
     const g = S.GOALS[p.goal];
@@ -549,6 +530,7 @@
   function renderApp() {
     const pl = state.plan;
     if (state.view === 'session' && !findSession(state.sess)) state.view = 'week';
+    if (state.view === 'strength') state.view = 'today';
     $('hero').innerHTML = state.view === 'week' ? heroWeek() : state.view === 'today' ? heroToday() : state.view === 'session' ? heroSession() : heroPlan();
     $('hero').hidden = false;
     $('lanes').hidden = true;
@@ -556,8 +538,8 @@
     if (foot) foot.hidden = state.view === 'today';
     $('newPlan').hidden = false;
     $('newPlan').textContent = 'Ändra svaren';
-    const tabs = [['today', 'Idag'], ['week', 'Vecka'], ['overview', 'Översikt'], ['strength', 'Styrka'], ['profile', 'Profil']];
-    const body = { today: viewToday, week: viewWeek, overview: viewOverview, strength: viewStrength, profile: viewProfile, session: viewSession }[state.view]();
+    const tabs = [['today', 'Idag'], ['week', 'Vecka'], ['overview', 'Översikt'], ['profile', 'Profil']];
+    const body = { today: viewToday, week: viewWeek, overview: viewOverview, profile: viewProfile, session: viewSession }[state.view]();
     const onTab = state.view === 'session' ? (state.back === 'today' ? 'today' : 'week') : state.view;
     $('main').innerHTML = `<nav class="tabs band" style="padding-block:0" aria-label="Vyer"><div class="wrap scroll" style="display:flex;gap:4px">${tabs.map(([k, t]) => `<button data-view="${k}" class="${onTab === k ? 'on' : ''}">${t}</button>`).join('')}</div></nav>${body}`;
   }
@@ -657,8 +639,6 @@
     }
     if (d.timer) { startTimer(d.timer); return; }
     if (d.unlog) { delete state.log[d.unlog]; save(); render(); return; }
-    if (d.gotoStr) { state.view = 'strength'; state.strPhase = d.gotoStr; render(); return; }
-    if (d.strph) { state.strPhase = d.strph; render(); return; }
     if (d.anim) {
       const box = t.nextElementSibling, open = box.hidden;
       box.hidden = !open;
