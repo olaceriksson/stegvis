@@ -242,11 +242,14 @@
     return `<div class="sess">
       ${forceOpen && state.view === 'session' ? '' : forceOpen ? `<div class="shead"><i class="dot t-${s.type}"></i><span><span class="t">${esc(s.title)}</span><br><span class="m">${esc(meta)}</span></span>${mark}</div>`
         : `<button data-sess="${s.id}" aria-label="Öppna ${esc(s.title)}"><i class="dot t-${s.type}"></i><span><span class="t">${esc(s.title)}</span><br><span class="m">${esc(meta)}</span></span>${mark}<span class="chev" aria-hidden="true">›</span></button>`}
-      ${open ? `<div class="body">
+      ${open && s.type === 'strength' && strengthList(s) ? `<div class="body">
+        ${window.StegvisTimer ? `<button class="btn small" data-timer="${s.id}" style="margin:0 0 12px">Starta passet med timer</button>` : ''}
+        ${strengthList(s)}
+        ${logRow(s, l)}
+        </div>` : open ? `<div class="body">
         <p class="int">${esc(s.intensity)}</p>
         <ol>${s.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol>
         ${window.StegvisTimer && s.type !== 'race' ? `<button class="btn small" data-timer="${s.id}" style="margin:0 8px 8px 0">Starta passet med timer</button>` : ''}
-        ${s.type === 'strength' && state.view !== 'session' ? `<button class="btn sec small" data-sess="${s.id}">Visa övningarna</button>` : ''}
         ${s.type === 'quality' || s.type === 'race' ? `<details><summary>Uppvärmning</summary><ol>${state.plan.warmup.map(x => `<li>${esc(x)}</li>`).join('')}</ol></details>` : ''}
         ${logRow(s, l)}
         </div>` : ''}
@@ -431,6 +434,19 @@
   const canAnim = id => window.StegvisAnim && StegvisAnim.has(id);
   const exList = (arr, n0) => arr.map((e, i) => `<div class="ex"><b>${n0 ? `<span class="n">${n0 + i}</span>` : ''}${esc(e.name)}${e.rehab ? '<span class="rehab">för ditt skadeområde</span>' : ''}</b><span class="d">${esc(e.dose)}</span><p>${esc(e.how)}</p><span class="v">${esc(e.variant)}</span>${canAnim(e.id) ? `<button class="exbtn" data-anim="${esc(e.id)}" aria-expanded="false">▶ Visa rörelsen</button><div class="exanim" hidden></div>` : ''}</div>`).join('');
 
+  // styrkepassets övningslista: uppvärmning, programmets övningar, rörlighet
+  function strengthList(s) {
+    const pr = state.plan.strength && state.plan.strength[s.phase];
+    const prog = pr && (pr[s.program] || pr.A);
+    if (!prog) return '';
+    const m = s.minutes < 30 ? '3 min' : '5 min';
+    return `<div class="exl">
+        <div class="ex sx"><b><span class="n">1</span>Uppvärmning</b><span class="d">${m}</span><p>Hopprep, rask promenad eller cykel. Bli varm och lite andfådd.</p></div>
+        ${exList(prog, 2)}
+        <div class="ex sx"><b><span class="n">${prog.length + 2}</span>Rörlighet</b><span class="d">${m}</span><p>Lugn stretch av vader, höftböjare och säte. Andas lugnt.</p></div>
+      </div>`;
+  }
+
   // hitta ett pass och dess vecka/dag
   function findSession(id) {
     for (const w of state.plan.weeks) { const s = w.sessions.find(x => x.id === id); if (s) return { s, w, date: S.addDays(S.parseDate(w.date), s.day) }; }
@@ -452,24 +468,13 @@
     const f = findSession(state.sess);
     if (!f) return '';
     const { s, w } = f;
-    const pr = s.type === 'strength' && state.plan.strength[s.phase];
-    const prog = pr && (pr[s.program] || pr.A);
     const back = state.back === 'today' ? 'Idag' : `Vecka ${w.index + 1}`;
-    if (prog) {
-      // styrkepass: en sammanhållen lista – uppvärmning, övningarna, rörlighet – och loggning sist
-      const tmr = window.StegvisTimer ? `<button class="btn small" data-timer="${s.id}">Starta passet med timer</button>` : '';
-      const short = s.minutes < 30;
-      const warm = { name: 'Uppvärmning', dose: short ? '3 min' : '5 min', how: 'Hopprep, rask promenad eller cykel. Bli varm och lite andfådd.' };
-      const mob = { name: 'Rörlighet', dose: short ? '3 min' : '5 min', how: 'Lugn stretch av vader, höftböjare och säte. Andas lugnt.' };
+    if (s.type === 'strength' && strengthList(s)) {
       return `<section class="band"><div class="wrap">
       <button class="backlink" data-back="1">‹ ${esc(back)}</button>
       <h2 style="margin-top:8px">Övningarna – program ${esc(s.program || 'A')}</h2>
-      ${tmr ? `<div style="margin:16px 0 18px">${tmr}</div>` : ''}
-      <div class="exl">
-        <div class="ex sx"><b><span class="n">1</span>${esc(warm.name)}</b><span class="d">${warm.dose}</span><p>${esc(warm.how)}</p></div>
-        ${exList(prog, 2)}
-        <div class="ex sx"><b><span class="n">${prog.length + 2}</span>${esc(mob.name)}</b><span class="d">${mob.dose}</span><p>${esc(mob.how)}</p></div>
-      </div>
+      ${window.StegvisTimer ? `<div style="margin:16px 0 18px"><button class="btn small" data-timer="${s.id}">Starta passet med timer</button></div>` : ''}
+      ${strengthList(s)}
       <div class="slog"><h3>Klar med passet?</h3>${logRow(s, state.log[s.id])}</div>
     </div></section>`;
     }
