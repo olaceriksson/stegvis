@@ -68,6 +68,29 @@ header p.lead{font-size:18px;max-width:60ch;opacity:.95}
 @media(max-width:560px){.barlab .vw{display:none}.barlab b{font-size:11px}.barlab small{font-size:9px;letter-spacing:-.02em}.barlab.many small{writing-mode:vertical-rl;transform:rotate(180deg);margin:2px auto 0;letter-spacing:0}}
 .phrow{display:flex;gap:3px;margin-top:6px;font-size:13px}
 .phrow span{border-top:2px solid rgba(255,255,255,.75);padding-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bars .goal,.barlab .goal,.phrow .goal{flex:0 0 80px;min-width:0}
+.phrow .goal{border-top:0;margin-left:4px;text-align:center;white-space:normal;overflow:visible;line-height:1.1}
+.phrow .goal b{display:block;color:var(--sun);font-size:15px;font-weight:800;letter-spacing:-.01em;hyphens:manual}
+.phrow .goal small{display:block;font-size:11px;opacity:.9}
+@media(max-width:560px){.phrow .goal b{font-size:12px}}
+.bars .goal{height:100%;display:flex;align-items:flex-end;margin-left:4px}
+.barlab .goal{margin-left:4px}.barlab .goal b{color:var(--sun);font-size:14px}
+.goalart{width:100%;height:100%;overflow:visible}
+@media(max-width:560px){.bars .goal,.barlab .goal,.phrow .goal{flex-basis:52px}}
+@media(prefers-reduced-motion:no-preference){
+.grunner{animation:gjump 1.1s ease-in-out infinite}
+.grays{animation:gspin 14s linear infinite;transform-origin:36px 64px}
+.gcloth{animation:gwave 1.4s ease-in-out infinite;transform-box:fill-box;transform-origin:100% 0}
+.gtape path:first-child{animation:gflut 1s ease-in-out infinite;transform-box:fill-box;transform-origin:0 50%}
+.gtape path:last-child{animation:gflut 1s ease-in-out infinite reverse;transform-box:fill-box;transform-origin:100% 50%}
+.gconf>*{animation:gconf 2.4s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+.gconf>:nth-child(2n){animation-delay:-.8s}.gconf>:nth-child(3n){animation-delay:-1.6s;animation-duration:2s}
+}
+@keyframes gspin{to{transform:rotate(360deg)}}
+@keyframes gjump{0%,100%{transform:translateY(0)}45%{transform:translateY(-7px)}}
+@keyframes gwave{0%,100%{transform:skewY(0)}50%{transform:skewY(-8deg) scaleX(.94)}}
+@keyframes gflut{0%,100%{transform:rotate(0)}50%{transform:rotate(7deg)}}
+@keyframes gconf{0%{transform:translateY(-4px) rotate(0);opacity:0}20%{opacity:1}80%{opacity:1}100%{transform:translateY(12px) rotate(200deg);opacity:0}}
 .legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;margin-top:8px;opacity:.95}
 .legend i{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:6px;vertical-align:-1px}
 

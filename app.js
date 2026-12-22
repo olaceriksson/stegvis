@@ -149,6 +149,19 @@
 
   function fmtDate(d) { return d.toLocaleDateString('sv-SE', { day: 'numeric', month: 'short' }); }
 
+  // målillustration sist i tidslinjen: jublande löpare genom målsnöret, rutig flagga och konfetti
+  const GOAL_ART = `<svg class="goalart" viewBox="0 0 80 150" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+    <g class="grays" fill="rgba(255,255,255,.14)"><path d="M36 64L75.8 59.6L75.8 68.4Z"/><path d="M36 64L72.6 80.1L68.2 87.7Z"/><path d="M36 64L59.7 96.2L52.1 100.6Z"/><path d="M36 64L40.4 103.8L31.6 103.8Z"/><path d="M36 64L19.9 100.6L12.3 96.2Z"/><path d="M36 64L3.8 87.7L-0.6 80.1Z"/><path d="M36 64L-3.8 68.4L-3.8 59.6Z"/><path d="M36 64L-0.6 47.9L3.8 40.3Z"/><path d="M36 64L12.3 31.8L19.9 27.4Z"/><path d="M36 64L31.6 24.2L40.4 24.2Z"/><path d="M36 64L52.1 27.4L59.7 31.8Z"/><path d="M36 64L68.2 40.3L72.6 47.9Z"/></g>
+    <circle cx="36" cy="64" r="22" fill="rgba(255,255,255,.16)"/>
+    <g class="gflag"><path d="M72 8V148" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+      <g class="gcloth"><rect x="48" y="8" width="24" height="18" fill="#fff"/>
+      <path d="M48 8h6v6h-6zM60 8h6v6h-6zM54 14h6v6h-6zM66 14h6v6h-6zM48 20h6v6h-6zM60 20h6v6h-6z" fill="#1c1d22"/></g></g>
+    <g class="gtape" stroke="var(--sun)" stroke-width="3.5" stroke-linecap="round" fill="none"><path d="M0 102q12-3 22-10"/><path d="M50 92q10 6 20 10"/></g>
+    <g class="grunner" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M36 82 21 44M36 82 51 44M36 78V108M36 108 24 126 28 146M36 108l11 17-3 21"/><circle cx="36" cy="63" r="9" fill="#fff" stroke="none"/></g>
+    <g class="gconf"><rect x="10" y="40" width="5" height="8" rx="1" fill="var(--sun)"/><rect x="58" y="50" width="5" height="8" rx="1" fill="#2fae62"/><circle cx="22" cy="22" r="3" fill="#fff"/><rect x="40" y="26" width="5" height="8" rx="1" fill="#7cc4ff"/><circle cx="6" cy="68" r="2.8" fill="#7cc4ff"/><rect x="60" y="70" width="5" height="8" rx="1" fill="var(--sun)"/><circle cx="50" cy="16" r="2.6" fill="#2fae62"/><rect x="4" y="88" width="5" height="8" rx="1" fill="#fff"/><circle cx="64" cy="36" r="2.4" fill="#fff"/></g>
+  </svg>`;
+
   function heroPlan() {
     const pl = state.plan;
     const now = currentWeekIndex(pl);
@@ -164,13 +177,15 @@
       return tot ? Math.min(1, did / tot) : 0;
     };
     const anyDone = pl.weeks.some(w => doneShare(w) > 0);
+    const gs = (S.GOALS[pl.goal.key] || {}).short || pl.goal.label;
+    const goalShort = gs.charAt(0).toUpperCase() + gs.slice(1);
     const phaseRow = pl.phases.map(ph => `<span style="flex:${ph.weeks}" title="${esc(ph.name)}">${esc(ph.name)}</span>`).join('');
     return `<h1>${esc(title)}</h1>
       <p class="lead">${esc(pl.levelLabel)} · start ${fmtDate(S.parseDate(pl.start))}, klar ${fmtDate(end)}${pl.goal.raceDate ? ' (loppdag)' : ''}</p>
       <div class="chart" aria-label="Löpminuter per vecka">
-        <div class="bars">${pl.weeks.map(w => `<button class="bar ${w.phase === 'walkrun' ? 'walkrun' : ''} ${w.kind} ${w.index === now ? 'now' : ''} ${w.index === sel ? 'sel' : ''}" data-week="${w.index}" title="Vecka ${w.index + 1}: ${w.volume} min" aria-label="Vecka ${w.index + 1}, ${w.volume} minuter${doneShare(w) ? `, ${Math.round(doneShare(w) * 100)} % genomfört` : ''}"><i style="height:${Math.max(4, w.volume / max * 100)}%">${doneShare(w) ? `<b class="dn" style="height:${Math.round(doneShare(w) * 100)}%"></b>` : ''}</i></button>`).join('')}</div>
-        <div class="barlab ${pl.weeks.length > 12 ? 'many' : ''}" aria-hidden="true">${pl.weeks.map(w => { const d = S.parseDate(w.date); return `<span class="${w.index === now ? 'now' : ''}"><b><span class="vw">v</span>${w.index + 1}</b><small>${d.getDate()}/${d.getMonth() + 1}</small></span>`; }).join('')}</div>
-        <div class="phrow">${phaseRow}</div>
+        <div class="bars">${pl.weeks.map(w => `<button class="bar ${w.phase === 'walkrun' ? 'walkrun' : ''} ${w.kind} ${w.index === now ? 'now' : ''} ${w.index === sel ? 'sel' : ''}" data-week="${w.index}" title="Vecka ${w.index + 1}: ${w.volume} min" aria-label="Vecka ${w.index + 1}, ${w.volume} minuter${doneShare(w) ? `, ${Math.round(doneShare(w) * 100)} % genomfört` : ''}"><i style="height:${Math.max(4, w.volume / max * 100)}%">${doneShare(w) ? `<b class="dn" style="height:${Math.round(doneShare(w) * 100)}%"></b>` : ''}</i></button>`).join('')}<div class="goal" title="Mål: ${esc(pl.goal.label)}">${GOAL_ART}</div></div>
+        <div class="barlab ${pl.weeks.length > 12 ? 'many' : ''}" aria-hidden="true">${pl.weeks.map(w => { const d = S.parseDate(w.date); return `<span class="${w.index === now ? 'now' : ''}"><b><span class="vw">v</span>${w.index + 1}</b><small>${d.getDate()}/${d.getMonth() + 1}</small></span>`; }).join('')}<span class="goal"><b>Mål!</b><small>${end.getDate()}/${end.getMonth() + 1}</small></span></div>
+        <div class="phrow">${phaseRow}<span class="goal"><b>${esc(goalShort).replace('maraton', '\u00admaraton').replace(/^\u00ad/, '')}</b>${state.profile.targetTime && pl.goal.race ? `<small>på ${esc(state.profile.targetTime)}</small>` : ''}</span></div>
         <div class="legend"><span><i style="background:#fff"></i>Uppbyggnad</span><span><i style="background:rgba(255,255,255,.5)"></i>Lättare vecka</span>${pl.firstRun !== 0 ? '<span><i style="background:repeating-linear-gradient(180deg,#fff 0 3px,rgba(255,255,255,.45) 3px 5px)"></i>Gång–löp</span>' : ''}<span><i style="background:var(--sun)"></i>Denna vecka</span>${anyDone ? '<span><i style="background:#2fae62"></i>Genomfört</span>' : ''}</div>
       </div>`;
   }
@@ -434,6 +449,13 @@
   const canAnim = id => window.StegvisAnim && StegvisAnim.has(id);
   const exList = (arr, n0) => arr.map((e, i) => `<div class="ex"><b>${n0 ? `<span class="n">${n0 + i}</span>` : ''}${esc(e.name)}${e.rehab ? '<span class="rehab">för ditt skadeområde</span>' : ''}</b><span class="d">${esc(e.dose)}</span><p>${esc(e.how)}</p><span class="v">${esc(e.variant)}</span>${canAnim(e.id) ? `<button class="exbtn" data-anim="${esc(e.id)}" aria-expanded="false">▶ Visa rörelsen</button><div class="exanim" hidden></div>` : ''}</div>`).join('');
 
+  // tips för passets fas, plus råd för ålder och skadeområden
+  function strengthTips(s) {
+    const pr = state.plan.strength && state.plan.strength[s.phase];
+    if (!pr) return '';
+    return `<div class="stips"><div class="alert"><b>Så kör du</b>${esc(pr.dose.tempo)}</div>${(pr.notes || []).map(n => `<div class="alert warn"><b>${esc(n.area)}</b>${esc(n.note)}</div>`).join('')}</div>`;
+  }
+
   // styrkepassets övningslista: uppvärmning, programmets övningar, rörlighet
   function strengthList(s) {
     const pr = state.plan.strength && state.plan.strength[s.phase];
@@ -473,6 +495,7 @@
       return `<section class="band"><div class="wrap">
       <button class="backlink" data-back="1">‹ ${esc(back)}</button>
       <h2 style="margin-top:8px">Övningarna – program ${esc(s.program || 'A')}</h2>
+      ${strengthTips(s)}
       ${window.StegvisTimer ? `<div style="margin:16px 0 18px"><button class="btn small" data-timer="${s.id}">Starta passet med timer</button></div>` : ''}
       ${strengthList(s)}
       <div class="slog"><h3>Klar med passet?</h3>${logRow(s, state.log[s.id])}</div>
@@ -520,7 +543,7 @@
       <h2>Dina svar</h2>
       <p class="focus">Har något ändrats – en skada, mer tid, nytt mål? Uppdatera svaren så räknas planen om från nästa måndag. Loggen för gamla veckor försvinner då.</p>
       <dl class="prof" style="margin:18px 0">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
-      <div class="nav"><button class="btn" id="edit">Ändra svaren</button><button class="btn sec" id="copy">Kopiera planen som text</button></div>
+      <div class="nav"><button class="btn" id="edit">Ändra profil</button><button class="btn sec" id="copy">Kopiera planen som text</button></div>
       <p id="copied" class="hint" hidden>Planen är kopierad.</p>
       <div class="nav" style="margin-top:30px"><button class="btn sec" id="reset">Börja om från början</button></div>
       <p id="resetAsk" class="alert warn" hidden>Allt raderas: svar, plan och logg. <button class="btn small" id="resetYes">Ja, radera</button></p>
@@ -537,7 +560,7 @@
     const foot = document.querySelector('footer');
     if (foot) foot.hidden = state.view === 'today';
     $('newPlan').hidden = false;
-    $('newPlan').textContent = 'Ändra svaren';
+    $('newPlan').textContent = 'Ändra profil';
     const tabs = [['today', 'Idag'], ['week', 'Vecka'], ['overview', 'Översikt'], ['profile', 'Profil']];
     const body = { today: viewToday, week: viewWeek, overview: viewOverview, profile: viewProfile, session: viewSession }[state.view]();
     const onTab = state.view === 'session' ? (state.back === 'today' ? 'today' : 'week') : state.view;
