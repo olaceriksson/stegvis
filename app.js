@@ -9,7 +9,7 @@
     age: '', sleep: 'ok', medical: [],
     experience: '', canRun30: '', weeklyKm: '', runsPerWeek: '', longestKm: '', fiveK: '',
     painNow: 'none', painAreas: [], pastInjuries: [],
-    goal: '', raceDate: '', targetTime: '',
+    goal: '', raceDate: '', targetTime: '', startDate: '',
     days: [1, 3, 6], weekdayMin: 45, longMin: 60, strengthPerWeek: 2, equipment: 'none', crossTrain: false
   };
 
@@ -79,9 +79,13 @@
           <label class="f">Datum (frivilligt)<input type="date" id="raceDate" name="raceDate" value="${esc(p.raceDate)}"></label>
           <label class="f">Måltid (frivilligt)<input type="text" id="targetTime" name="targetTime" value="${esc(p.targetTime)}" placeholder="t.ex. 55:00 eller 1:59:00"></label>
         </div>
-        <p class="hint">Utan datum får du en plan i rekommenderad längd. Med datum anpassar vi planen och säger till om tiden är för kort.</p></fieldset>`;
+        <p class="hint">Utan datum får du en plan i rekommenderad längd. Med datum anpassar vi planen och säger till om tiden är för kort.</p>
+        ${raceHint(p)}</fieldset>`;
     }
     return `
+      <fieldset><legend>När vill du börja?</legend>
+        <label class="f" style="max-width:260px">Startdatum<input type="date" id="startDate" name="startDate" value="${esc(startVal(p.startDate))}" min="${S.dateKey(new Date())}"></label>
+        <p class="hint" id="startHint">${startText(startVal(p.startDate))}</p></fieldset>
       <fieldset><legend>Vilka dagar kan du träna?</legend>
         <p class="hint">Välj alla dagar som fungerar. Planen väljer ut löpdagar så att det blir vila mellan passen.</p>
         ${checks('days', p.days, S.DAYS_SHORT.map((d, i) => [i, d]), 'days')}</fieldset>
@@ -105,11 +109,43 @@
     const val = n => { const c = f.querySelector(`[name="${n}"]:checked`); return c ? c.value : null; };
     const all = n => [...f.querySelectorAll(`[name="${n}"]:checked`)].map(c => c.value);
     const has = n => !!f.querySelector(`[name="${n}"]`);
-    for (const n of ['age', 'weeklyKm', 'runsPerWeek', 'longestKm', 'fiveK', 'raceDate', 'targetTime', 'weekdayMin', 'longMin']) if ($(n)) p[n] = $(n).value;
+    for (const n of ['age', 'weeklyKm', 'runsPerWeek', 'longestKm', 'fiveK', 'raceDate', 'targetTime', 'startDate', 'weekdayMin', 'longMin']) if ($(n)) p[n] = $(n).value;
     for (const n of ['sleep', 'experience', 'canRun30', 'painNow', 'goal', 'strengthPerWeek', 'equipment']) if (has(n)) p[n] = val(n) ?? p[n];
     for (const n of ['medical', 'painAreas', 'pastInjuries']) if (has(n)) p[n] = all(n);
     if (has('days')) p.days = all('days').map(Number);
     if (has('crossTrain')) p.crossTrain = all('crossTrain').includes('yes');
+  }
+
+  // planen börjar alltid en måndag: första måndagen på eller efter valt datum (tidigast nästa måndag om inget valts)
+  function startMonday(v) {
+    const today = S.parseDate(S.dateKey(new Date()));
+    const asap = (() => { const m = S.mondayOf(today); return S.addDays(m, ((today.getDay() + 6) % 7) === 0 ? 0 : 7); })();
+    const d = v ? S.parseDate(v) : null;
+    if (!d || isNaN(d)) return asap;
+    const m = S.mondayOf(d);
+    const on = S.dateKey(m) === S.dateKey(d) ? m : S.addDays(m, 7);
+    return on < S.mondayOf(today) ? asap : on;
+  }
+  // förvalt i formuläret: nästa måndag (ett sparat datum som redan passerat ersätts också)
+  const startVal = v => (v && v >= S.dateKey(new Date())) ? v : S.dateKey(startMonday(''));
+  const startText = v => {
+    const m = startMonday(v);
+    const txt = `Planen börjar måndag ${m.getDate()} ${m.toLocaleDateString('sv-SE', { month: 'long' })}.`;
+    return !v || S.dateKey(m) === v ? txt : txt + ' Planen börjar alltid på en måndag.';
+  };
+
+  // varning direkt i formuläret om loppdatumet ligger för tidigt
+  function raceCheck(p) {
+    if (!p.raceDate || !S.GOALS[p.goal] || !S.GOALS[p.goal].race) return null;
+    try { return S.buildPlan(p, { start: startMonday(p.startDate) }).raceCheck; } catch (e) { return null; }
+  }
+  function raceHint(p) {
+    const rc = raceCheck(p);
+    if (!rc || !(rc.before || rc.tooShort)) return '<div id="raceHint"></div>';
+    const start = startMonday(p.startDate);
+    if (rc.before) return `<div id="raceHint" class="alert warn"><b>Loppet ligger före planens start</b>Planen börjar ${fmtDate(start).replace(/\.$/, '')}. Välj ett senare lopp eller ett tidigare startdatum.</div>`;
+    const ok = S.addDays(start, rc.needed * 7 - 1);
+    return `<div id="raceHint" class="alert warn"><b>Kort tid till loppet</b>Det är ${rc.weeks} veckor dit. För ditt utgångsläge rekommenderar vi minst ${rc.needed} veckor, alltså ett lopp tidigast runt ${fmtDate(ok).replace(/\.$/, '')}. Du kan ändå välja datumet – planen ökar inte snabbare än vad som är säkert, men du hinner bygga upp mindre.</div>`;
   }
 
   function stepError(i) {
@@ -118,6 +154,7 @@
     if (i === 1 && p.experience !== 'none' && !p.canRun30) return 'Svara på om du kan springa 30 minuter.';
     if (i === 3 && !p.goal) return 'Välj ett mål.';
     if (i === 4 && p.days.length < 2) return 'Välj minst två dagar.';
+    if (i === 4 && p.raceDate && S.GOALS[p.goal] && S.GOALS[p.goal].race && startMonday(p.startDate) >= S.parseDate(p.raceDate)) return 'Startdatumet måste vara före loppet.';
     return '';
   }
 
@@ -159,7 +196,7 @@
     <g class="gtape" stroke="var(--sun)" stroke-width="3.5" stroke-linecap="round" fill="none"><path d="M0 102q12-3 22-10"/><path d="M50 92q10 6 20 10"/></g>
     <g class="grunner" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
       <path d="M36 82 21 44M36 82 51 44M36 78V108M36 108 24 126 28 146M36 108l11 17-3 21"/><circle cx="36" cy="63" r="9" fill="#fff" stroke="none"/></g>
-    <g class="gconf"><rect x="10" y="40" width="5" height="8" rx="1" fill="var(--sun)"/><rect x="58" y="50" width="5" height="8" rx="1" fill="#2fae62"/><circle cx="22" cy="22" r="3" fill="#fff"/><rect x="40" y="26" width="5" height="8" rx="1" fill="#7cc4ff"/><circle cx="6" cy="68" r="2.8" fill="#7cc4ff"/><rect x="60" y="70" width="5" height="8" rx="1" fill="var(--sun)"/><circle cx="50" cy="16" r="2.6" fill="#2fae62"/><rect x="4" y="88" width="5" height="8" rx="1" fill="#fff"/><circle cx="64" cy="36" r="2.4" fill="#fff"/></g>
+    <g class="gconf"><rect x="10" y="40" width="5" height="8" rx="1" fill="var(--sun)"/><rect x="58" y="50" width="5" height="8" rx="1" fill="#ff8fb1"/><circle cx="22" cy="22" r="3" fill="#fff"/><rect x="40" y="26" width="5" height="8" rx="1" fill="#7cc4ff"/><circle cx="6" cy="68" r="2.8" fill="#7cc4ff"/><rect x="60" y="70" width="5" height="8" rx="1" fill="var(--sun)"/><circle cx="50" cy="16" r="2.6" fill="#ff8fb1"/><rect x="4" y="88" width="5" height="8" rx="1" fill="#fff"/><circle cx="64" cy="36" r="2.4" fill="#fff"/></g>
   </svg>`;
 
   function heroPlan() {
@@ -186,7 +223,7 @@
         <div class="bars">${pl.weeks.map(w => `<button class="bar ${w.phase === 'walkrun' ? 'walkrun' : ''} ${w.kind} ${w.index === now ? 'now' : ''} ${w.index === sel ? 'sel' : ''}" data-week="${w.index}" title="Vecka ${w.index + 1}: ${w.volume} min" aria-label="Vecka ${w.index + 1}, ${w.volume} minuter${doneShare(w) ? `, ${Math.round(doneShare(w) * 100)} % genomfört` : ''}"><i style="height:${Math.max(4, w.volume / max * 100)}%">${doneShare(w) ? `<b class="dn" style="height:${Math.round(doneShare(w) * 100)}%"></b>` : ''}</i></button>`).join('')}<div class="goal" title="Mål: ${esc(pl.goal.label)}">${GOAL_ART}</div></div>
         <div class="barlab ${pl.weeks.length > 12 ? 'many' : ''}" aria-hidden="true">${pl.weeks.map(w => { const d = S.parseDate(w.date); return `<span class="${w.index === now ? 'now' : ''}"><b><span class="vw">v</span>${w.index + 1}</b><small>${d.getDate()}/${d.getMonth() + 1}</small></span>`; }).join('')}<span class="goal"><b>Mål!</b><small>${end.getDate()}/${end.getMonth() + 1}</small></span></div>
         <div class="phrow">${phaseRow}<span class="goal"><b>${esc(goalShort).replace('maraton', '\u00admaraton').replace(/^\u00ad/, '')}</b>${state.profile.targetTime && pl.goal.race ? `<small>på ${esc(state.profile.targetTime)}</small>` : ''}</span></div>
-        <div class="legend"><span><i style="background:#fff"></i>Uppbyggnad</span><span><i style="background:rgba(255,255,255,.5)"></i>Lättare vecka</span>${pl.firstRun !== 0 ? '<span><i style="background:repeating-linear-gradient(180deg,#fff 0 3px,rgba(255,255,255,.45) 3px 5px)"></i>Gång–löp</span>' : ''}<span><i style="background:var(--sun)"></i>Denna vecka</span>${anyDone ? '<span><i style="background:#2fae62"></i>Genomfört</span>' : ''}</div>
+        <div class="legend"><span><i style="background:#fff"></i>Uppbyggnad</span><span><i style="background:rgba(255,255,255,.5)"></i>Lättare vecka</span>${pl.firstRun !== 0 ? '<span><i style="background:repeating-linear-gradient(180deg,#fff 0 3px,rgba(255,255,255,.45) 3px 5px)"></i>Gång–löp</span>' : ''}<span><i style="background:var(--sun)"></i>Denna vecka</span>${anyDone ? '<span><i style="background:#8ef0b0"></i>Genomfört</span>' : ''}</div>
       </div>`;
   }
 
@@ -219,7 +256,7 @@
       const blocks = ss.map(s => {
         const l = state.log[s.id];
         const h = Math.max(16, (s.minutes || 40) / maxMin * 100);
-        return `<span class="wb wb-${s.type} ${l ? (l.done ? 'did' : 'skip') : ''}" style="height:${h}%">${iconFor(s)}<strong class="mm">${s.type === 'race' ? 'Lopp' : (s.minutes || '') + (l && l.done ? '✓' : '')}</strong><em>${esc(SHORT(s))}</em><small>${s.minutes ? s.minutes + ' min' : ''}${l && l.done ? ' ✓' : ''}</small></span>`;
+        return `<span data-sid="${s.id}" class="wb wb-${s.type} ${l ? (l.done ? 'did' : 'skip') : ''}" style="height:${h}%">${iconFor(s)}<strong class="mm">${s.type === 'race' ? 'Lopp' : (s.minutes || '') + (l && l.done ? '✓' : '')}</strong><em>${esc(SHORT(s))}</em><small>${s.minutes ? s.minutes + ' min' : ''}${l && l.done ? ' ✓' : ''}</small></span>`;
       }).join('');
       return `<button class="wd ${today ? 'today' : ''} ${ss.length ? '' : 'restday'}" data-day="${k}" aria-label="${S.DAYS[k]} ${fmtDate(dt)}: ${ss.length ? esc(ss.map(s => s.title).join(', ')) : 'vila'}">
         <span class="wcol">${blocks || '<span class="wrest">Vila</span>'}</span>
@@ -233,6 +270,7 @@
       </div>
       <div class="wstrip">${days}</div>
       <p class="wkey"><span><i class="wb-easy"></i>Lugnt</span><span><i class="wb-quality"></i>Fart</span><span><i class="wb-strength"></i>Styrka</span>${w.sessions.some(s => s.type === 'cross') ? '<span><i class="wb-cross"></i>Valfritt</span>' : ''}${w.sessions.some(s => state.log[s.id] && state.log[s.id].done) ? '<span><i class="wb-did"></i>Genomfört</span>' : ''}<span>Siffran = minuter</span></p>
+      <p class="dhint"><span class="dm">Dra ett pass till en annan dag för att flytta det.</span><span class="dt">Håll in ett pass och dra för att flytta det.</span></p>
       <div class="ribbon" aria-label="Alla veckor">${ribbon}</div>
       <p class="swipehint">Svep åt sidan för att byta vecka</p>`;
   }
@@ -535,7 +573,7 @@
       ['Km per vecka', p.weeklyKm || '–'], ['Längsta pass', p.longestKm ? p.longestKm + ' km' : '–'], ['5 km-tid', p.fiveK || '–'],
       ['Ont nu', { none: 'Nej', mild: 'Lite', ongoing: 'Ja' }[p.painNow] + (p.painAreas.length ? ' – ' + p.painAreas.map(a => S.AREAS[a]).join(', ') : '')],
       ['Skador senaste året', p.pastInjuries.map(a => S.AREAS[a]).join(', ') || 'Inga'],
-      ['Mål', g ? g.label : '–'], ['Loppdatum', p.raceDate || '–'], ['Måltid', p.targetTime || '–'],
+      ['Start', state.plan ? fmtDate(S.parseDate(state.plan.start)) : '–'], ['Mål', g ? g.label : '–'], ['Loppdatum', p.raceDate || '–'], ['Måltid', p.targetTime || '–'],
       ['Dagar', p.days.map(d => S.DAYS_SHORT[d]).join(', ')], ['Tid', `${p.weekdayMin} min vardag, ${p.longMin} min helg`],
       ['Styrka', `${p.strengthPerWeek} pass, ${{ none: 'kroppsvikt', home: 'hemma med vikter', gym: 'gym' }[p.equipment]}`]
     ];
@@ -576,7 +614,7 @@
   }
 
   function makePlan() {
-    state.plan = S.buildPlan(state.profile);
+    state.plan = S.buildPlan(state.profile, { start: startMonday(state.profile.startDate) });
     state.log = {};
     state.mode = 'app';
     state.view = 'overview';
@@ -619,6 +657,8 @@
     show('fs-5k', p.experience !== 'none');
     show('fs-areas', p.painNow !== 'none');
     show('fs-race', S.GOALS[p.goal] && S.GOALS[p.goal].race);
+    if ($('startHint')) $('startHint').textContent = startText(p.startDate);
+    if ($('raceHint')) $('raceHint').outerHTML = raceHint(p);
     save(); snap();
   });
 
@@ -644,6 +684,8 @@
     if (t.id === 'prevW') { stepWeek(-1); return; }
     if (t.id === 'nextW') { stepWeek(1); return; }
     if (t.id === 'nowW') { state.week = currentWeekIndex(state.plan); render(); return; }
+    const blk = e.target.closest('.wstrip .wb[data-sid]');
+    if (blk && state.view === 'week') { openSession(blk.dataset.sid); return; }
     if (d.day !== undefined) {
       if (d.gotoWeek !== undefined) { state.week = +d.gotoWeek; state.view = 'week'; }
       const k = +d.day;
@@ -727,6 +769,91 @@
     if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.6 || dt > 800) return;
     if (state.view === 'today') stepDay(dx < 0 ? 1 : -1); else stepWeek(dx < 0 ? 1 : -1);
   }, { passive: true });
+  /* ---------- Flytta pass med drag och släpp i veckoremsan ----------
+     Mus: dra direkt. Pekskärm: håll kvar fingret en kort stund, sedan dra. */
+  let drag = null, eatClick = false;
+  const HARD = ['quality', 'long', 'race'];
+  function toast(msg) {
+    let el = $('toast');
+    if (!el) { el = document.createElement('div'); el.id = 'toast'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
+    el.textContent = msg;
+    el.classList.add('on');
+    clearTimeout(toast.t);
+    toast.t = setTimeout(() => el.classList.remove('on'), 3800);
+  }
+  function dragStart() {
+    const r = drag.el.getBoundingClientRect();
+    const g = drag.el.cloneNode(true);
+    g.classList.add('ghost');
+    g.style.width = r.width + 'px'; g.style.height = r.height + 'px';
+    document.body.appendChild(g);
+    drag.ghost = g; drag.dx = drag.x - r.left; drag.dy = drag.y - r.top; drag.on = true;
+    drag.el.classList.add('dragging');
+    document.body.classList.add('dragmode');
+    sw = null;
+    if (navigator.vibrate && drag.touch) try { navigator.vibrate(12); } catch (e) { }
+    dragMove(drag.x, drag.y);
+  }
+  function dragMove(x, y) {
+    drag.ghost.style.transform = `translate(${x - drag.dx}px,${y - drag.dy}px) rotate(-3deg)`;
+    const under = document.elementFromPoint(x, y);
+    const wd = under && under.closest('#hero .wd');
+    document.querySelectorAll('#hero .wd.drop').forEach(el => el !== wd && el.classList.remove('drop'));
+    if (wd) wd.classList.add('drop');
+    drag.over = wd ? +wd.dataset.day : null;
+  }
+  function dragEnd(commit) {
+    const d = drag; drag = null;
+    clearTimeout(d.timer);
+    if (!d.on) return;
+    d.ghost.remove();
+    document.body.classList.remove('dragmode');
+    document.querySelectorAll('#hero .wd.drop').forEach(el => el.classList.remove('drop'));
+    d.el.classList.remove('dragging');
+    eatClick = true; setTimeout(() => { eatClick = false; }, 60);
+    if (!commit || d.over == null) return;
+    const w = state.plan.weeks[state.week];
+    const s = w.sessions.find(x => x.id === d.sid);
+    if (!s || s.day === d.over) return;
+    const from = s.day;
+    s.day = d.over;
+    save(); render();
+    const moved = document.querySelector(`#hero .wb[data-sid="${s.id}"]`);
+    if (moved) moved.classList.add('landed');
+    // varna milt om två tuffa pass hamnar dag efter dag
+    const hardOn = k => w.sessions.some(x => x.day === k && HARD.includes(x.type));
+    if (HARD.includes(s.type) && (hardOn(s.day - 1) || hardOn(s.day + 1) || w.sessions.some(x => x !== s && x.day === s.day && HARD.includes(x.type))))
+      toast(`${s.title} flyttat till ${S.DAYS[s.day].toLowerCase()}. Obs: två tuffa pass i rad – försök ha en lugn dag emellan.`);
+    else toast(`${s.title} flyttat från ${S.DAYS[from].toLowerCase()} till ${S.DAYS[s.day].toLowerCase()}.`);
+  }
+  document.addEventListener('pointerdown', e => {
+    if (state.view !== 'week' || e.button > 0) return;
+    const el = e.target.closest('#hero .wstrip .wb[data-sid]');
+    if (!el) return;
+    drag = { el, sid: el.dataset.sid, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, touch: e.pointerType !== 'mouse', on: false, over: null };
+    if (drag.touch) drag.timer = setTimeout(() => { if (drag && !drag.on) dragStart(); }, 350);
+  });
+  document.addEventListener('pointermove', e => {
+    if (!drag) return;
+    drag.x = e.clientX; drag.y = e.clientY;
+    if (drag.on) { dragMove(e.clientX, e.clientY); return; }
+    const moved = Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy);
+    if (drag.touch) { if (moved > 10) { clearTimeout(drag.timer); drag = null; } }
+    else if (moved > 6) dragStart();
+  });
+  document.addEventListener('pointerup', () => { if (drag) dragEnd(true); });
+  // på pekskärm kan webbläsaren avbryta pekarhändelserna; då tar touch-händelserna över
+  document.addEventListener('pointercancel', () => { if (drag && !(drag.on && drag.touch)) dragEnd(false); });
+  document.addEventListener('touchmove', e => {
+    if (!drag || !drag.on) return;
+    e.preventDefault();
+    const p = e.touches[0]; drag.x = p.clientX; drag.y = p.clientY; dragMove(p.clientX, p.clientY);
+  }, { passive: false });
+  document.addEventListener('touchend', () => { if (drag && drag.on) dragEnd(true); });
+  document.addEventListener('click', e => { if (eatClick) { e.stopPropagation(); e.preventDefault(); } }, true);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && drag) dragEnd(false); });
+  document.addEventListener('contextmenu', e => { if (e.target.closest('#hero .wstrip .wb')) e.preventDefault(); });
+
   // en omladdning börjar alltid utan gammalt passläge i historiken
   try { if (history.state && history.state.sess) history.replaceState(null, ''); } catch (e) { }
 

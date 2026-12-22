@@ -507,11 +507,14 @@
     const start = opts.start ? new Date(opts.start) : (() => { const m = mondayOf(today); return addDays(m, ((today.getDay() + 6) % 7) === 0 ? 0 : 7); })();
     let total;
     let raceDay = null;
+    let tooShort = false, needed = 0;
     if (raceDate && raceDate > start) {
       total = Math.floor((mondayOf(raceDate) - start) / 864e5 / 7) + 1;
       raceDay = (raceDate.getDay() + 6) % 7;
-      const needed = goal.weeks[0] + (walkRun ? wrWeeks.length : 0);
+      // samma längd som planen själv föreslår utan datum är minimum för nybörjare mot 5 km
+      needed = walkRun && goalKey === '5k-first' ? wrWeeks.length + 2 : goal.weeks[0] + (walkRun ? wrWeeks.length : 0);
       if (total < needed) {
+        tooShort = true;
         warnings.push({ level: 'warn', text: `Det är ${total} veckor kvar till loppet. För ditt utgångsläge rekommenderar vi minst ${needed} veckor. Planen är byggd så säkert det går, men sätt hellre ett lägre mål, välj ett kortare lopp eller ett senare datum.` });
       }
       if (total > 30) total = 30;
@@ -560,7 +563,7 @@
     rate = Math.max(0.04, Math.round(rate * 100) / 100);
     if (band.key === 'youth' && goalKey === 'marathon') warnings.push({ level: 'warn', text: 'Maraton rekommenderas inte före 18 års ålder. Planen har ett tak för mängden, så den räcker inte för att genomföra ett maraton säkert. Välj hellre 10 km eller halvmaraton.' });
     if (band.key === 'youth' && goalKey === 'half' && +p.age < 16) warnings.push({ level: 'warn', text: 'Halvmaraton är långt för en växande kropp. 5 eller 10 km är bättre mål före 16 års ålder.' });
-    if (peak < peakTarget * 0.85 && goal.race) warnings.push({ level: 'info', text: `Med den tid du har valt landar planen på ca ${Math.round(availMin)} min löpning i veckan. Det räcker för att genomföra loppet, men mer tid ger mer marginal.` });
+    if (peak < peakTarget * 0.85 && goal.race && !tooShort) warnings.push({ level: 'info', text: `Med den tid du har valt landar planen på ca ${Math.round(availMin)} min löpning i veckan. Det räcker för att genomföra loppet, men mer tid ger mer marginal.` });
 
     const weeks = [];
     let lastBuild = currentMin;
@@ -579,17 +582,22 @@
         w.phase = 'walkrun';
         w.kind = wr.repeat ? 'repeat' : 'build';
         const nRun = Math.min(avail.length, 3);
-        const longDay = avail.includes(6) ? 6 : avail.includes(5) ? 5 : avail[avail.length - 1];
-        const runDays = chooseRunDays(avail, nRun, longDay);
-        const sDays = chooseStrengthDays(avail, runDays, [], longDay, clamp(+p.strengthPerWeek || 0, 0, 2), lvl);
-        runDays.forEach(d => w.sessions.push({ day: d, ...walkRunSession(WALKRUN[wr.step], wr.step) }));
-        addStrength(w, sDays, 'walkrun');
-        addCross(w, avail, p, runDays, sDays, painNow);
+        // planen tar slut redan under gång–löp-fasen (för kort tid till loppet): loppet läggs ändå in sista veckan
+        const wrRace = goal.race && i === total - 1;
+        const longDay = wrRace && raceDay !== null ? raceDay : avail.includes(6) ? 6 : avail.includes(5) ? 5 : avail[avail.length - 1];
+        const runDays = chooseRunDays([...new Set([...avail, longDay])], nRun, longDay);
+        const sDays = chooseStrengthDays(avail, runDays, [], longDay, wrRace ? Math.min(1, +p.strengthPerWeek || 0) : clamp(+p.strengthPerWeek || 0, 0, 2), lvl);
+        runDays.forEach(d => {
+          if (wrRace && d === longDay) w.sessions.push({ day: d, type: 'race', title: `Lopp: ${goal.label}`, minutes: 0, intensity: INT.race, steps: raceStepsWalk(WALKRUN[wr.step], goalKey) });
+          else if (!(wrRace && dist(d, longDay) < 2)) w.sessions.push({ day: d, ...walkRunSession(WALKRUN[wr.step], wr.step) });
+        });
+        addStrength(w, wrRace ? sDays.filter(d => dist(d, longDay) >= 3) : sDays, 'walkrun');
+        if (!wrRace) addCross(w, avail, p, runDays, sDays, painNow);
         w.volume = w.sessions.filter(s => s.type === 'walkrun').reduce((a, s) => a + s.minutes, 0);
         w.runMin = w.sessions.filter(s => s.type === 'walkrun').reduce((a, s) => a + s.run, 0);
         w.longest = Math.max(...w.sessions.filter(s => s.type === 'walkrun').map(s => s.run));
         recentLong.push(WALKRUN[wr.step][2] === 1 ? WALKRUN[wr.step][0] : 30);
-        w.focus = wr.repeat ? 'Samma steg som förra veckan – senor och skelett får komma ikapp.' : PHASES.walkrun.focus;
+        w.focus = wrRace ? 'Loppvecka! Gå–spring hela loppet i din egen takt – det är helt okej att gå.' : wr.repeat ? 'Samma steg som förra veckan – senor och skelett får komma ikapp.' : PHASES.walkrun.focus;
         weeks.push(w);
         continue;
       }
@@ -724,7 +732,8 @@
       paces: pc.known ? { easy: paceText(pc, 'easy'), tempo: paceText(pc, 'tempo'), p5: paceText(pc, 'p5'), p10: paceText(pc, 'p10') } : null,
       deloadEvery, rate, peak: Math.round(Math.max(...weeks.map(w => w.volume))), firstRun,
       strengthPerWeek: clamp(+p.strengthPerWeek || 0, 0, 2),
-      weeks, phases, strength, warnings, rules, warmup: WARMUP, holds: [...holds]
+      weeks, phases, strength, warnings, rules, warmup: WARMUP, holds: [...holds],
+      raceCheck: raceDate ? { weeks: total, needed, tooShort, before: !(raceDate > start) } : null
     };
   }
 
@@ -738,6 +747,16 @@
   }
 
   function order(t) { return { race: 0, long: 0, quality: 1, walkrun: 1, easy: 2, cross: 3, strength: 4 }[t] || 5; }
+
+  // lopp för den som fortfarande är i gång–löp-fasen
+  function raceStepsWalk(wr, goalKey) {
+    const [run, walk] = wr;
+    const st = ['Lätt frukost 2–3 timmar innan, något du ätit förut', '5 min rask promenad som uppvärmning', 'Ställ dig längst bak i startfältet och börja lugnt'];
+    st.push(walk ? `Kör gång–löp hela vägen: ${fmtMin(run)} löpning, ${fmtMin(walk)} gång. Det är helt okej att gå i ett lopp.` : 'Spring i lugn pratfart. Gå en stund om du behöver – det är helt okej.');
+    if (goalKey === 'half' || goalKey === 'marathon') st.push('Drick vid varje station. Bryt hellre än att kämpa igenom smärta.');
+    st.push('Efteråt: gå 10 min, ät och drick. Två lugna dagar innan du tränar igen.');
+    return st;
+  }
 
   function raceSteps(goalKey, gp, pc) {
     const st = ['Lätt frukost 2–3 timmar innan, något du ätit förut', '10 min lugn jogg och några stegringar'];
