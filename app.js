@@ -429,13 +429,9 @@
     return ss.map(s => `<div class="todaybox"><div><small>Idag${s.optional ? ' (valfritt)' : ''}</small><b>${esc(s.title)}</b></div><button class="btn" data-timer="${s.id}">Starta</button></div>`).join('');
   }
 
-  function findSession(id) {
-    for (const w of state.plan.weeks) for (const s of w.sessions) if (s.id === id) return s;
-    return null;
-  }
-
   function startTimer(id, resume) {
-    const s = findSession(id);
+    const f = findSession(id);
+    const s = f && f.s;
     if (!s || !window.StegvisTimer) return;
     window.StegvisTimer.open(s, state.plan, data => {
       state.log[id] = { done: true, rpe: data.rpe, pain: data.pain, seconds: data.seconds, at: new Date().toISOString() };
@@ -470,13 +466,18 @@
     const pl = state.plan;
     const max = Math.max(...pl.weeks.map(w => w.volume));
     const other = pl.warnings.filter(x => x.level !== 'stop');
+    const open = !!state.aboutOpen;
     return `<section class="band"><div class="wrap">
       ${pl.warnings.filter(x => x.level === 'stop').map(x => `<div class="alert stop">${esc(x.text)}</div>`).join('')}
-      ${other.map(x => `<div class="alert ${x.level}">${esc(x.text)}</div>`).join('')}
-      <div class="cols">
-        <div><h2>Så skyddar planen dig</h2>${pl.rules.map(r => `<div class="rule"><b>${esc(r.title)}</b><p>${esc(r.text)}</p></div>`).join('')}</div>
-        <div><h2>Faserna</h2>${pl.phases.map(ph => `<div class="phase"><div><b>${esc(ph.name)}</b><br><small>v ${ph.start + 1}–${ph.start + ph.weeks}</small></div><div>${esc(ph.focus)}</div></div>`).join('')}
-          ${pl.paces ? `<h3 style="margin-top:24px">Dina farter</h3><div class="rule"><b>Lugnt och långpass</b><p>${esc(pl.paces.easy)}</p></div><div class="rule"><b>Tröskel</b><p>${esc(pl.paces.tempo)}</p></div><div class="rule"><b>10 km-fart / 5 km-fart</b><p>${esc(pl.paces.p10)} / ${esc(pl.paces.p5)}</p></div>${pl.goal.targetPace ? `<div class="rule"><b>Målfart i loppet</b><p>ca ${esc(pl.goal.targetPace)} /km</p></div>` : ''}` : ''}
+      ${profileHtml()}
+      <button class="btn sec about-btn" id="aboutBtn" aria-expanded="${open}" aria-controls="about">Om din träningsplan <span aria-hidden="true">${open ? '▴' : '▾'}</span></button>
+      <div id="about" ${open ? '' : 'hidden'}>
+        ${other.map(x => `<div class="alert ${x.level}">${esc(x.text)}</div>`).join('')}
+        <div class="cols">
+          <div><h2>Så skyddar planen dig</h2>${pl.rules.map(r => `<div class="rule"><b>${esc(r.title)}</b><p>${esc(r.text)}</p></div>`).join('')}</div>
+          <div><h2>Faserna</h2>${pl.phases.map(ph => `<div class="phase"><div><b>${esc(ph.name)}</b><br><small>v ${ph.start + 1}–${ph.start + ph.weeks}</small></div><div>${esc(ph.focus)}</div></div>`).join('')}
+            ${pl.paces ? `<h3 style="margin-top:24px">Dina farter</h3><div class="rule"><b>Lugnt och långpass</b><p>${esc(pl.paces.easy)}</p></div><div class="rule"><b>Tröskel</b><p>${esc(pl.paces.tempo)}</p></div><div class="rule"><b>10 km-fart / 5 km-fart</b><p>${esc(pl.paces.p10)} / ${esc(pl.paces.p5)}</p></div>${pl.goal.targetPace ? `<div class="rule"><b>Målfart i loppet</b><p>ca ${esc(pl.goal.targetPace)} /km</p></div>` : ''}` : ''}
+          </div>
         </div>
       </div>
       <h2 style="margin-top:32px">Alla veckor</h2>
@@ -484,15 +485,9 @@
     </div></section>`;
   }
 
+
   const canAnim = id => window.StegvisAnim && StegvisAnim.has(id);
   const exList = (arr, n0) => arr.map((e, i) => `<div class="ex"><b>${n0 ? `<span class="n">${n0 + i}</span>` : ''}${esc(e.name)}${e.rehab ? '<span class="rehab">för ditt skadeområde</span>' : ''}</b><span class="d">${esc(e.dose)}</span><p>${esc(e.how)}</p><span class="v">${esc(e.variant)}</span>${canAnim(e.id) ? `<button class="exbtn" data-anim="${esc(e.id)}" aria-expanded="false">▶ Visa rörelsen</button><div class="exanim" hidden></div>` : ''}</div>`).join('');
-
-  // tips för passets fas, plus råd för ålder och skadeområden
-  function strengthTips(s) {
-    const pr = state.plan.strength && state.plan.strength[s.phase];
-    if (!pr) return '';
-    return `<div class="stips"><div class="alert"><b>Så kör du</b>${esc(pr.dose.tempo)}</div>${(pr.notes || []).map(n => `<div class="alert warn"><b>${esc(n.area)}</b>${esc(n.note)}</div>`).join('')}</div>`;
-  }
 
   // styrkepassets övningslista: uppvärmning, programmets övningar, rörlighet
   function strengthList(s) {
@@ -533,7 +528,6 @@
       return `<section class="band"><div class="wrap">
       <button class="backlink" data-back="1">‹ ${esc(back)}</button>
       <h2 style="margin-top:8px">Övningarna – program ${esc(s.program || 'A')}</h2>
-      ${strengthTips(s)}
       ${window.StegvisTimer ? `<div style="margin:16px 0 18px"><button class="btn small" data-timer="${s.id}">Starta passet med timer</button></div>` : ''}
       ${strengthList(s)}
       <div class="slog"><h3>Klar med passet?</h3>${logRow(s, state.log[s.id])}</div>
@@ -564,7 +558,7 @@
     window.scrollTo({ top: 0 });
   }
 
-  function viewProfile() {
+  function profileHtml() {
     const p = state.profile;
     const g = S.GOALS[p.goal];
     const rows = [
@@ -577,21 +571,22 @@
       ['Dagar', p.days.map(d => S.DAYS_SHORT[d]).join(', ')], ['Tid', `${p.weekdayMin} min vardag, ${p.longMin} min helg`],
       ['Styrka', `${p.strengthPerWeek} pass, ${{ none: 'kroppsvikt', home: 'hemma med vikter', gym: 'gym' }[p.equipment]}`]
     ];
-    return `<section class="band"><div class="wrap" style="max-width:760px">
+    return `<div class="profbox">
       <h2>Dina svar</h2>
-      <p class="focus">Har något ändrats – en skada, mer tid, nytt mål? Uppdatera svaren så räknas planen om från nästa måndag. Loggen för gamla veckor försvinner då.</p>
+      <p class="focus">Har något ändrats – en skada, mer tid, nytt mål? Uppdatera svaren så räknas planen om. Loggen för gamla veckor försvinner då.</p>
       <dl class="prof" style="margin:18px 0">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
       <div class="nav"><button class="btn" id="edit">Ändra profil</button><button class="btn sec" id="copy">Kopiera planen som text</button></div>
       <p id="copied" class="hint" hidden>Planen är kopierad.</p>
       <div class="nav" style="margin-top:30px"><button class="btn sec" id="reset">Börja om från början</button></div>
       <p id="resetAsk" class="alert warn" hidden>Allt raderas: svar, plan och logg. <button class="btn small" id="resetYes">Ja, radera</button></p>
-    </div></section>`;
+    </div>`;
   }
 
   function renderApp() {
     const pl = state.plan;
     if (state.view === 'session' && !findSession(state.sess)) state.view = 'week';
     if (state.view === 'strength') state.view = 'today';
+    if (state.view === 'profile') state.view = 'overview';
     $('hero').innerHTML = state.view === 'week' ? heroWeek() : state.view === 'today' ? heroToday() : state.view === 'session' ? heroSession() : heroPlan();
     $('hero').hidden = false;
     $('lanes').hidden = true;
@@ -599,8 +594,8 @@
     if (foot) foot.hidden = state.view === 'today';
     $('newPlan').hidden = false;
     $('newPlan').textContent = 'Ändra profil';
-    const tabs = [['today', 'Idag'], ['week', 'Vecka'], ['overview', 'Översikt'], ['profile', 'Profil']];
-    const body = { today: viewToday, week: viewWeek, overview: viewOverview, profile: viewProfile, session: viewSession }[state.view]();
+    const tabs = [['today', 'Idag'], ['week', 'Vecka'], ['overview', 'Översikt']];
+    const body = { today: viewToday, week: viewWeek, overview: viewOverview, session: viewSession }[state.view]();
     const onTab = state.view === 'session' ? (state.back === 'today' ? 'today' : 'week') : state.view;
     $('main').innerHTML = `<nav class="tabs band" style="padding-block:0" aria-label="Vyer"><div class="wrap scroll" style="display:flex;gap:4px">${tabs.map(([k, t]) => `<button data-view="${k}" class="${onTab === k ? 'on' : ''}">${t}</button>`).join('')}</div></nav>${body}`;
   }
@@ -676,6 +671,7 @@
       state.mode = 'wizard'; state.step = 0; render(); return;
     }
     if (t.id === 'edit') { state.mode = 'wizard'; state.step = 0; render(); window.scrollTo({ top: 0 }); return; }
+    if (t.id === 'aboutBtn') { state.aboutOpen = !state.aboutOpen; render(); if (state.aboutOpen) $('about').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); return; }
     if (t.id === 'prevD') { stepDay(-1); return; }
     if (t.id === 'nextD') { stepDay(1); return; }
     if (t.id === 'nowD') { state.dayOff = 0; render(); return; }
